@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEO Integration Assistant</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: the assistant on the left, the integration on the right in Alumio-like tabs:
+     Plan (the Integration Assistant), Connections, Incoming, Route, Outgoing, Runs, Library. */
+  /* NEO theme: orange on white, always light. --accent is dark enough for text and for white-on-orange buttons. */
+  --bg: #FFF8F1; --surface: #FFFFFF; --sunk: #FBEFE3; --ink: #1F1410; --muted: #6B5B50; --line: #EBD9C8;
+  --accent: #C2410C; --accent-ink: #FFFFFF; --accent-soft: #FFE8D4; --brand: #F97316;
+  --ok: #2A7647; --ok-soft: #DAEADE; --warn: #8F5303; --warn-soft: #FBEBC8; --gap: #A3342A; --gap-soft: #F6DAD5;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: light;
+}
+header.top { border-top: 4px solid var(--brand); }
+.brand h1 { display: flex; align-items: center; gap: 8px; }
+.brand .neo { background: var(--brand); color: #fff; border-radius: 7px; padding: 1px 8px; letter-spacing: 0.04em; }
+
+/* Integrate tab: guided steps */
+ol.guide { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; counter-reset: g; }
+ol.guide > li { counter-increment: g; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px 14px 60px; position: relative; display: flex; flex-direction: column; gap: 8px; }
+ol.guide > li::before { content: counter(g); position: absolute; left: 16px; top: 14px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 500 0.9rem var(--mono); border: 2px solid var(--line); color: var(--muted); background: var(--surface); }
+ol.guide > li.done::before { content: "✓"; background: var(--ok); border-color: var(--ok); color: #fff; }
+ol.guide > li.now { border-color: var(--brand); box-shadow: 0 0 0 3px var(--accent-soft); }
+ol.guide > li.now::before { border-color: var(--brand); color: var(--accent); }
+ol.guide > li.later { opacity: 0.6; }
+ol.guide .head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+
+/* Connect popup */
+dialog.connect { border: 0; border-radius: 16px; padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); color: var(--ink); background: var(--surface); box-shadow: 0 20px 60px rgba(60, 25, 0, 0.35); }
+dialog.connect::backdrop { background: rgba(60, 25, 0, 0.45); }
+dialog.connect form { display: flex; flex-direction: column; gap: 14px; padding: 22px; border-top: 5px solid var(--brand); }
+dialog.connect .attempts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.84rem; max-height: 200px; overflow: auto; }
+dialog.connect .attempts li { display: flex; gap: 8px; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 4px; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--body); display: flex; flex-direction: column; }
+button, input, textarea, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+h1, h2, h3, h4 { margin: 0; font-family: var(--display); text-wrap: balance; }
+h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 10px; }
+h2 .n { font: 500 0.85rem var(--mono); color: var(--accent); border: 1.5px solid var(--accent); border-radius: 50%; width: 1.7em; height: 1.7em; display: inline-grid; place-items: center; transform: translateY(-2px); flex: none; }
+h3 { font-size: 1.05rem; font-weight: 700; }
+h4 { font-size: 0.95rem; font-weight: 700; }
+p { margin: 0; }
+a { color: var(--accent); text-underline-offset: 3px; }
+.muted { color: var(--muted); } .small { font-size: 0.85rem; } .mono { font-family: var(--mono); font-size: 0.84em; }
+[hidden] { display: none !important; }
+
+/* ---------- header and tabs ---------- */
+header.top { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--surface); }
+header .brand { display: flex; flex-direction: column; }
+header .route { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+header .spacer { flex: 1; }
+ol.phases { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; counter-reset: s; }
+ol.phases li { counter-increment: s; display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--sunk); color: var(--muted); }
+ol.phases li::before { content: counter(s); width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font: 500 0.7rem var(--mono); background: var(--surface); }
+ol.phases li.done { background: var(--ok-soft); color: var(--ok); }
+ol.phases li.done::before { content: "✓"; background: var(--ok); color: var(--surface); }
+ol.phases li.now { background: var(--accent-soft); color: var(--ink); }
+nav.tabs { display: flex; gap: 2px; padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 11px 14px 9px; font-weight: 600; color: var(--muted); cursor: pointer; display: inline-flex; gap: 7px; align-items: center; white-space: nowrap; }
+nav.tabs button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+nav.tabs .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+nav.tabs .dot.ok { background: var(--ok); } nav.tabs .dot.warn { background: var(--warn); } nav.tabs .dot.bad { background: var(--gap); }
+
+/* ---------- common pieces ---------- */
+.btn { border: 1.5px solid var(--ink); background: var(--surface); border-radius: 9px; padding: 7px 14px; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.small { padding: 4px 10px; font-size: 0.82rem; border-width: 1px; border-color: var(--line); }
+.btn.danger { border-color: var(--gap); color: var(--gap); }
+.btn.icon { padding: 2px 8px; font-size: 0.8rem; border-width: 1px; border-color: var(--line); min-width: 28px; justify-content: center; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:not(:disabled):hover { filter: brightness(1.06); }
+.linkbtn { background: none; border: 0; padding: 2px 4px; color: var(--accent); font-size: 0.85rem; font-weight: 500; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 500; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+.chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.chip.ok { border-color: transparent; background: var(--ok-soft); color: var(--ok); } .chip.ok::before { background: var(--ok); }
+.chip.warn { border-color: transparent; background: var(--warn-soft); color: var(--warn); } .chip.warn::before { background: var(--warn); }
+.chip.gap, .chip.bad { border-color: transparent; background: var(--gap-soft); color: var(--gap); } .chip.gap::before, .chip.bad::before { background: var(--gap); }
+.chip.plain::before { display: none; }
+.note { font-size: 0.875rem; padding: 9px 12px; border-radius: 9px; background: var(--warn-soft); color: var(--warn); overflow-wrap: anywhere; }
+.note.info { background: var(--accent-soft); color: var(--ink); }
+.note.err { background: var(--gap-soft); color: var(--gap); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.end { justify-content: flex-end; }
+.grow { flex: 1; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
+pre { margin: 0; font: 400 0.78rem/1.5 var(--mono); background: var(--sunk); border-radius: 8px; padding: 10px; overflow: auto; max-height: 300px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.empty { color: var(--muted); font-size: 0.9rem; }
+.err { color: var(--gap); font-size: 0.85rem; overflow-wrap: anywhere; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; }
+th { text-align: left; font: 500 0.7rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 7px 9px; background: var(--sunk); white-space: nowrap; }
+td { padding: 7px 9px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+td.mono { font-family: var(--mono); font-size: 0.78rem; }
+.tablebox { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+
+/* form fields, Alumio style */
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field > label, .field > .lab { font-weight: 600; font-size: 0.9rem; }
+.field .hint { font-size: 0.8rem; color: var(--muted); }
+.req::after { content: " *"; color: var(--gap); }
+.inp { width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; min-width: 0; }
+.inp.mono, textarea.inp.code { font: 400 0.82rem/1.5 var(--mono); }
+textarea.inp { resize: vertical; }
+select.inp { appearance: none; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23808a86' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center; padding-right: 34px; cursor: pointer; }
+select.inp:disabled, .inp[readonly] { background-color: var(--sunk); cursor: default; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+.span2 { grid-column: 1 / -1; }
+.kv { display: flex; flex-direction: column; gap: 6px; }
+.kv .kvrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 6px; align-items: center; }
+.kv .kvrow.three { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto; }
+.check { display: inline-flex; gap: 6px; align-items: center; font-size: 0.86rem; font-weight: 400; }
+
+/* ---------- layout ---------- */
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); }
+.chat { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--surface); }
+.chat-head { padding: 12px 16px 0; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.log { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 9px; min-height: 120px; }
+.msg { padding: 8px 12px; border-radius: 12px; max-width: 94%; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
+.msg.user { align-self: flex-end; background: var(--accent-soft); }
+.msg.assistant { align-self: flex-start; background: var(--sunk); }
+.msg.event { align-self: center; background: none; color: var(--muted); font-size: 0.8rem; text-align: center; max-width: 100%; }
+.msg.tool { align-self: flex-start; font-family: var(--mono); font-size: 0.76rem; opacity: 0.75; padding: 2px 4px; }
+.msg .used { display: block; margin-top: 6px; font: 400 0.72rem var(--mono); color: var(--muted); }
+.cards { padding: 0 16px; display: flex; flex-direction: column; gap: 10px; }
+.card-secret, .card-approve { border: 1.5px solid var(--accent); border-radius: 12px; padding: 12px; background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
+.card-approve { border-color: var(--warn); }
+.card-secret label { font-weight: 600; font-size: 0.9rem; }
+.composer { padding: 12px 16px 16px; display: flex; gap: 8px; border-top: 1px solid var(--line); }
+.composer textarea { flex: 1; resize: none; min-height: 44px; max-height: 160px; }
+.working { padding: 0 16px 8px; font-size: 0.82rem; color: var(--muted); }
+.browser-mode { margin: 0 16px 16px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+.browser-mode .quote { font-family: var(--mono); font-size: 0.78rem; background: var(--sunk); padding: 8px 10px; border-radius: 8px; overflow-wrap: anywhere; }
+.browser-mode.compact p:not(.keep) { display: none; }
+.browser-mode.compact { padding: 8px 14px; font-size: 0.85rem; }
+
+.panel { overflow-y: auto; min-width: 0; }
+.page { max-width: 1240px; margin: 0 auto; padding: 22px 22px 60px; display: flex; flex-direction: column; gap: 22px; }
+.page-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-end; justify-content: space-between; }
+.page-head .lede { color: var(--muted); max-width: 70ch; margin-top: 4px; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.box-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.with-aside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 18px; align-items: start; }
+.aside { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; }
+
+/* Alumio-like configuration screens */
+.crumbs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font: 700 1.3rem var(--display); }
+.crumbs .sep { color: var(--muted); font-weight: 500; }
+.crumbs .cur { color: var(--accent); overflow-wrap: anywhere; }
+.cfg { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; }
+.cfg-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding: 0 12px; background: var(--bg); border-radius: 12px 12px 0 0; }
+.cfg-tabs span { padding: 10px 16px; font-weight: 600; color: var(--muted); }
+.cfg-tabs span.on { color: var(--accent); background: var(--surface); border: 1px solid var(--line); border-bottom-color: var(--surface); border-radius: 10px 10px 0 0; margin-bottom: -1px; }
+.cfg-body { padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+.cfg-body h3.settings { color: var(--accent); font-family: var(--body); font-size: 1.05rem; }
+.subtabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); }
+.subtabs button { background: none; border: 1px solid transparent; border-bottom: 0; padding: 9px 18px; margin-bottom: -1px; border-radius: 9px 9px 0 0; color: var(--muted); cursor: pointer; font-weight: 500; }
+.subtabs button[aria-selected="true"] { border-color: var(--accent) var(--accent) var(--surface); background: var(--surface); color: var(--accent); }
+.subpanel { padding-top: 4px; display: flex; flex-direction: column; gap: 14px; }
+.inline-pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.formbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 4px; border-top: 1px solid var(--line); padding-top: 14px; }
+.secretbox { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+.docs-aside pre { max-height: 62vh; }
+
+/* transformer chain */
+.chain { display: flex; flex-direction: column; gap: 8px; }
+details.step-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+details.step-card[open] { border-color: var(--accent); }
+details.step-card > summary { list-style: none; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 8px 10px; flex-wrap: wrap; }
+details.step-card > summary::-webkit-details-marker { display: none; }
+details.step-card > summary .num { font: 500 0.78rem var(--mono); color: var(--accent); min-width: 20px; }
+details.step-card > summary .title { font-weight: 600; flex: 1; min-width: 120px; overflow-wrap: anywhere; }
+details.step-card.off > summary .title { color: var(--muted); text-decoration: line-through; }
+.step-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 12px; border-top: 1px dashed var(--line); }
+.nested { border-left: 3px solid var(--accent-soft); padding-left: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pipeline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pipeline .node { border: 1.5px solid var(--ink); border-radius: 10px; padding: 6px 12px; background: var(--surface); font-size: 0.85rem; }
+.pipeline .node.t { border-style: dashed; }
+.pipeline .node b { font-weight: 600; }
+.pipeline .arrow { color: var(--muted); }
+.fields { display: flex; flex-direction: column; gap: 2px; max-height: 300px; overflow: auto; }
+.fields button { text-align: left; background: none; border: 0; border-radius: 6px; padding: 3px 6px; cursor: pointer; font: 400 0.78rem/1.4 var(--mono); overflow-wrap: anywhere; }
+.fields button:hover { background: var(--accent-soft); }
+.fields button .ex { color: var(--muted); }
+.trace { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+details.tstep { border: 1px solid var(--line); border-radius: 9px; padding: 6px 10px; }
+details.tstep summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.86rem; }
+details.tstep .ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.locked { opacity: 0.6; }
+
+/* ---------- Plan tab (the Integration Assistant) ---------- */
+.bay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 230px) minmax(0, 1fr); align-items: stretch; }
+.socket { background: var(--surface); border: 1.5px solid var(--ink); border-radius: 14px; padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.socket > label { font: 500 0.75rem var(--mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.socket .inp { font: 700 1.2rem var(--display); background-color: var(--bg); }
+dl.facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; font-size: 0.86rem; margin: 0; }
+dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; overflow-wrap: anywhere; }
+details.docs { border-top: 1px solid var(--line); padding-top: 10px; }
+details.docs summary { cursor: pointer; font-size: 0.86rem; font-weight: 500; color: var(--accent); }
+details.docs pre { margin-top: 10px; max-height: 260px; }
+.cable { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px 0; }
+.cable .wire { position: absolute; left: 0; right: 0; top: 50%; height: 4px; transform: translateY(-50%); background: var(--ink); }
+.cable .wire::before, .cable .wire::after { content: ""; position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 4px solid var(--ink); transform: translate(-50%, -50%); }
+.cable .wire::before { left: 0; } .cable .wire::after { left: 100%; }
+.busy .cable .wire { background: repeating-linear-gradient(90deg, var(--accent) 0 14px, var(--ink) 14px 28px); background-size: 28px 100%; animation: flow 0.7s linear infinite; }
+@keyframes flow { to { background-position: 28px 0; } }
+.cable .plate { position: relative; background: var(--bg); padding: 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; border-radius: 10px; max-width: calc(100% - 36px); }
+.cable label { font: 500 0.75rem var(--mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.cable .inp { font-weight: 600; border-color: var(--ink); }
+.brief { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 16px; }
+.skills { display: flex; flex-wrap: wrap; gap: 8px; }
+.skill { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px 5px 9px; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.skill::before { content: ""; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--muted); flex: none; }
+.skill[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.skill[aria-pressed="true"]::before { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.2l2.6 2.6L11 4.4' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") center/12px no-repeat; }
+.skill .grp { font: 500 0.66rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.result { background: var(--surface); border: 1.5px solid var(--ink); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 24px; }
+.result-top { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; justify-content: space-between; }
+.summary { font: 500 1.25rem/1.35 var(--display); max-width: 62ch; text-wrap: pretty; }
+.qa { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 24px; }
+.qa > div { border-top: 2px solid var(--ink); padding-top: 9px; }
+.qa p { font-size: 0.92rem; color: var(--muted); margin-top: 3px; }
+.block { display: flex; flex-direction: column; gap: 12px; }
+.block-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+table.map { min-width: 760px; font-size: 0.86rem; }
+table.map td.path { font: 400 0.8rem/1.5 var(--mono); overflow-wrap: anywhere; max-width: 280px; }
+table.map th:first-child { width: 31%; }
+table.map td.none { color: var(--muted); font-style: italic; }
+table.map td.link { width: 46px; padding-left: 0; padding-right: 0; }
+.conn { display: block; width: 100%; margin-top: 9px; border-top: 2px solid var(--ok); position: relative; }
+.conn::after { content: ""; position: absolute; right: -1px; top: -5px; border: 4px solid transparent; border-left: 7px solid var(--ok); }
+.conn.decision { border-top-style: dashed; border-color: var(--warn); } .conn.decision::after { border-left-color: var(--warn); }
+.conn.gap { border-top-style: dotted; border-color: var(--gap); width: 45%; } .conn.gap::after { display: none; }
+.reqtag { font: 500 0.66rem var(--mono); color: var(--gap); margin-left: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
+ol.build { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px 24px; counter-reset: b; }
+ol.build li { counter-increment: b; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 8px; }
+ol.build li::before { content: counter(b); font: 500 0.85rem var(--mono); color: var(--accent); grid-row: span 2; padding-top: 2px; }
+ol.build strong { font-weight: 600; } ol.build span { font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px 28px; }
+ul.plain { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; }
+
+/* ---------- Library tab ---------- */
+.lib { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.card .name { font: 700 1.08rem var(--display); overflow-wrap: anywhere; }
+details.add { background: var(--surface); border: 1.5px dashed var(--ink); border-radius: 12px; padding: 14px 16px; }
+details.add > summary { cursor: pointer; font-weight: 600; }
+form.addform { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 16px; margin-top: 16px; }
+form.addform .wide { grid-column: 1 / -1; }
+.skill-list { display: flex; flex-direction: column; gap: 10px; }
+.skill-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; border-top: 1px solid var(--line); padding-top: 10px; }
+.skill-item p { overflow-wrap: anywhere; }
+
+/* Plan tab: what moves, one click between the source and the target */
+.cable .lab-mid { font: 500 0.75rem var(--mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); }
+.kinds { display: flex; flex-direction: column; gap: 5px; width: 100%; min-width: 150px; }
+.kind { border: 1.5px solid var(--line); background: var(--surface); border-radius: 9px; padding: 6px 11px; font-weight: 600; font-size: 0.9rem; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.kind.on { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.kind:not(.on):not(:disabled):hover { border-color: var(--accent); }
+.kind:disabled { cursor: not-allowed; color: var(--muted); background: var(--sunk); border-style: dashed; }
+.kind .soon { font: 500 0.64rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; }
+/* Plan tab: the editable mapping */
+.maphead { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; justify-content: space-between; }
+.mapbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); position: sticky; top: 0; z-index: 2; }
+table.mapedit { min-width: 1020px; }
+table.mapedit td { vertical-align: middle; }
+table.mapedit td.tf { width: 24%; }
+table.mapedit td.src { width: 26%; }
+table.mapedit td.how { width: 17%; }
+table.mapedit td.res { width: 19%; font: 400 0.78rem/1.4 var(--mono); overflow-wrap: anywhere; }
+table.mapedit select.inp { padding: 5px 30px 5px 8px; font-size: 0.82rem; }
+table.mapedit input.inp { padding: 5px 8px; font-size: 0.82rem; }
+table.mapedit .ex { display: block; margin-top: 3px; font: 400 0.74rem var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+table.mapedit tr.attn td { background: #FFFAF2; }
+table.mapedit .tname { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; font: 500 0.84rem var(--mono); overflow-wrap: anywhere; }
+table.mapedit .reqtag { margin-left: 0; }
+.typehint { font-size: 0.74rem; color: var(--muted); margin-top: 2px; }
+
+/* Plan tab: the arrow mapper */
+.mapscroll { overflow-x: auto; padding: 2px 8px 6px 2px; }
+.mapper { position: relative; display: grid; grid-template-columns: minmax(250px, 1fr) minmax(70px, 0.4fr) minmax(290px, 1.15fr); min-width: 760px; padding: 4px 6px; }
+.mapper svg.wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 1; }
+.mcol { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.mhead { display: flex; justify-content: space-between; gap: 8px; font: 500 0.72rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); padding: 0 4px 6px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
+.msub { font: 500 0.7rem var(--mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-top: 8px; padding: 0 4px; }
+.mf { position: relative; background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, background 0.15s; }
+.mf .mf-name { font: 500 0.8rem/1.35 var(--mono); overflow-wrap: anywhere; }
+.mf .mf-ex { font: 400 0.72rem/1.3 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.mf .port { position: absolute; top: 50%; width: 11px; height: 11px; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); transform: translateY(-50%); }
+.mf.s .port { right: -7px; }
+.mf.t .port { left: -7px; top: 22px; }
+.mf.s { cursor: grab; }
+.mf.s:not(.used) { background: var(--bg); }
+.mf.s.used { border-color: #BFD8C6; }
+.mf.s.used .port { border-color: var(--ok); background: var(--ok); }
+.mf.s.armed { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.mf.s.dragging { opacity: 0.55; cursor: grabbing; }
+.mf.t { padding-right: 38px; min-height: 44px; }
+.mf.t .mf-main { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.mf.t .mf-how { font-size: 0.72rem; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 0 6px; }
+.mf.t .mf-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; justify-content: space-between; }
+.mf.t .mf-res { font: 400 0.74rem/1.3 var(--mono); overflow-wrap: anywhere; }
+.mf.t .mf-drop { font-size: 0.74rem; color: var(--muted); font-style: italic; }
+.mf.t.free { background: var(--bg); border-style: dashed; }
+.mf.t.gap { border-style: dashed; border-color: var(--gap); }
+.mf.t.gap .mf-drop { color: var(--gap); font-style: normal; font-weight: 500; }
+.mf.t.sure .port, .mf.t.likely .port { border-color: var(--ok); background: var(--ok); }
+.mf.t.chk .port { border-color: var(--warn); background: var(--warn); }
+.mf.t.set .port { border-color: var(--accent); background: var(--accent); }
+.mf.t.can-take { border-color: var(--accent); }
+.mf.t.over { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--accent-soft); }
+.mf .mf-x { position: absolute; top: 6px; right: 6px; }
+svg.wires path.w { fill: none; stroke-width: 2; stroke-linecap: round; transition: opacity 0.15s, stroke-width 0.15s; }
+svg.wires path.base.sure, svg.wires path.base.likely { stroke: var(--ok); }
+svg.wires path.base.likely { stroke-opacity: 0.65; }
+svg.wires path.base.chk { stroke: var(--warn); stroke-dasharray: 6 5; }
+svg.wires path.base.set { stroke: var(--accent); }
+svg.wires path.flow { stroke: #FFFFFF; stroke-width: 1.4; stroke-dasharray: 2 14; animation: wireflow 1.1s linear infinite; }
+svg.wires path.temp { stroke: var(--accent); stroke-dasharray: 5 5; stroke-width: 2.2; }
+svg.wires path.head.sure, svg.wires path.head.likely { fill: var(--ok); }
+svg.wires path.head.chk { fill: var(--warn); }
+svg.wires path.head.set, svg.wires path.head.temp { fill: var(--accent); }
+svg.wires.focus path.w:not(.hi) { opacity: 0.15; }
+svg.wires path.base.hi { stroke-width: 3.2; }
+@keyframes wireflow { to { stroke-dashoffset: -32; } }
+@media (prefers-reduced-motion: reduce) { svg.wires path.flow { animation: none; } }
+.decide { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1.5px solid var(--ink); border-radius: 14px; background: var(--surface); }
+.decide .thoughts { display: flex; flex-direction: column; gap: 10px; }
+.suggest { display: flex; flex-direction: column; gap: 8px; }
+
+/* Paste a record as the source */
+.seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+.segb { background: var(--surface); border: 0; padding: 6px 12px; font-weight: 600; font-size: 0.86rem; cursor: pointer; color: var(--muted); }
+.segb + .segb { border-left: 1.5px solid var(--line); }
+.segb.on { background: var(--accent); color: var(--accent-ink); }
+.pastebox { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1.5px dashed var(--accent); border-radius: 12px; background: var(--surface); }
+/* One click: the result */
+.btn.big { padding: 10px 18px; font-size: 1rem; }
+.created { border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--bg); }
+.created.ok { border-color: var(--ok); }
+.created.bad { border-color: var(--gap); }
+.created.warn { border-color: var(--warn); }
+.created pre { max-height: 220px; }
+
+@media (max-width: 1100px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .chat { border-right: 0; border-bottom: 1px solid var(--line); max-height: 42vh; }
+  .with-aside { grid-template-columns: minmax(0, 1fr); }
+  .aside { position: static; }
+}
+@media (max-width: 760px) {
+  .bay { grid-template-columns: minmax(0, 1fr); }
+  .cable { padding: 0; min-height: 124px; }
+  .cable .wire { left: 50%; right: auto; top: 0; bottom: 0; height: auto; width: 4px; transform: translateX(-50%); }
+  .cable .wire::before { left: 50%; top: 0; } .cable .wire::after { left: 50%; top: 100%; }
+  .brief, .grid2, .grid3, form.addform, details.tstep .ba { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .busy .cable .wire { animation: none; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><h1><span class="neo">NEO</span>Integration Assistant</h1><span class="route" id="route"></span></div>
+  <ol class="phases" id="phases" aria-label="POC steps"></ol>
+  <span class="spacer"></span>
+  <span class="chip" id="mode-chip"></span>
+  <a class="btn small" href="/api/flow" id="dl">Download flow</a>
+  <button class="btn small danger" id="reset" type="button">Start over</button>
+</header>
+<nav class="tabs" id="tabs" role="tablist" aria-label="Integration"></nav>
+<main>
+  <aside class="chat" aria-label="Assistant">
+    <div class="chat-head"><h3>Assistant</h3><span class="small muted" id="chat-mode"></span></div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="cards" id="cards"></div>
+    <p class="working" id="working" hidden>The assistant is working. This can take a minute.</p>
+    <div class="browser-mode" id="browser-mode" hidden>
+      <strong>Claude in Chrome is the assistant</strong>
+      <p class="small">No API key is set, so the chat box is off. Open the Claude side panel on this page and ask, for example:</p>
+      <p class="small quote keep" id="browser-prompt">Check the field mapping on the Plan tab of this page and improve it. Read window.poc.help() first.</p>
+      <p class="small muted">Claude reads the connector documentation and skills, sets up the connections, reads a sample, builds the transformers and tests them. You type keys in the masked boxes and click Approve before anything is sent for real.</p>
+    </div>
+    <form class="composer" id="composer">
+      <textarea id="msg" class="inp" rows="2" placeholder="For example: build the mapping plan for this route" aria-label="Message to the assistant"></textarea>
+      <button class="btn primary" id="sendbtn" type="submit">Send</button>
+    </form>
+  </aside>
+  <section class="panel" id="panel" role="tabpanel" aria-labelledby="tabs"></section>
+</main>
+<script>
+(function () {
+'use strict';
+
+/* =====================================================================
+   Helpers
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  let value;
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'value') value = v;
+    else if (k.slice(0, 2) === 'on') el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  kids.flat(Infinity).forEach((c) => { if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c))); });
+  if (value !== undefined) el.value = value;
+  return el;
+}
+const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+const pretty = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
+const chip = (cls, text) => h('span', { class: 'chip ' + (cls || ''), text });
+const uniq = (a) => a.filter((x, i) => a.indexOf(x) === i);
+const rowsOf = (obj) => Object.entries(obj || {}).map(([k, v]) => ({ k, v: typeof v === 'string' ? v : JSON.stringify(v) }));
+function objOf(rows) {
+  const o = {};
+  for (const r of rows || []) {
+    const k = String(r.k || '').trim();
+    if (!k) continue;
+    o[k] = /^-?\d+(\.\d+)?$/.test(String(r.v).trim()) && !/^0\d/.test(String(r.v).trim()) ? Number(r.v) : r.v;
+  }
+  return o;
+}
+const bodyText = (b) => (b === undefined || b === null ? '' : typeof b === 'string' ? b : JSON.stringify(b, null, 2));
+function parseBody(t, label) {
+  t = String(t || '').trim();
+  if (!t) return undefined;
+  try { return JSON.parse(t); } catch (e) {
+    if (/^&\{[\s\S]*\}$/.test(t)) return t;
+    throw new Error(label + ' must be JSON, or a single placeholder such as &{Payload}.');
+  }
+}
+function copy(text, btn) {
+  const old = btn ? btn.textContent : '';
+  const done = (ok) => { if (!btn) return; btn.textContent = ok ? 'Copied' : 'Copy failed'; setTimeout(() => { btn.textContent = old; }, 1500); };
+  try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); }
+}
+function fieldPaths(obj, prefix, out, depth) {
+  prefix = prefix || ''; out = out || []; depth = depth || 0;
+  if (out.length > 250 || depth > 7) return out;
+  if (Array.isArray(obj)) { if (obj.length) fieldPaths(obj[0], prefix + '[0]', out, depth + 1); else out.push({ path: prefix, ex: '(empty list)' }); }
+  else if (obj && typeof obj === 'object') {
+    for (const [k, v] of Object.entries(obj)) fieldPaths(v, prefix ? prefix + '.' + (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : '"' + k + '"') : (/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) ? k : '"' + k + '"'), out, depth + 1);
+  } else out.push({ path: prefix, ex: JSON.stringify(obj) });
+  return out;
+}
+
+/* =====================================================================
+   State
+   ===================================================================== */
+let S = null;               // server state
+let L = null;               // library: connectors, skills, platforms, entities, example
+let tab = 'plan';
+let lastSig = '';
+let uiVer = 0;
+let busy = false;           // built-in chat is working
+const drafts = {};          // unsaved form edits per form key: { data, base }
+const formErr = {};         // last save error per form key
+const openSet = new Set();  // open <details> keys
+const sub = { incoming: 'general' };
+const testResults = {};     // connection test answers per role
+let tester = null;          // last transformer tester result
+let testerRecord = 0;
+let sampleIdx = 0;
+let lastField = null;       // last focused text field, for inserting placeholders
+let armedApply = false;
+
+const TAB_LIST = [
+  ['plan', 'Plan'], ['integrate', 'Integrate'], ['connections', 'Connections'], ['incoming', 'Incoming'], ['route', 'Route'],
+  ['outgoing', 'Outgoing'], ['runs', 'Runs'], ['library', 'Library']
+];
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('Request failed with ' + res.status));
+  return data;
+}
+async function act(path, body, btn) {
+  if (btn) btn.disabled = true;
+  try { const s = await api(path, body); render(s, true); if (s.toolError) alertIn(s.toolError); return s; }
+  catch (e) { alertIn(e.message); return null; }
+  finally { if (btn && btn.isConnected) btn.disabled = false; }
+}
+/** Run a tool from a form or button. Errors go next to the form (key) or into the activity log. */
+async function runForm(name, input, btn, key, onOk) {
+  if (btn) btn.disabled = true;
+  try {
+    const s = await api('/api/tool', { name, input, origin: 'form' });
+    if (s.toolError) {
+      if (key) formErr[key] = s.toolError; else alertIn(s.toolError);
+      render(s, true);
+      return null;
+    }
+    if (key) formErr[key] = null;
+    if (onOk) onOk(s);
+    render(s, true);
+    return s;
+  } catch (e) {
+    if (key) { formErr[key] = e.message; refresh(); } else alertIn(e.message);
+    return null;
+  } finally { if (btn && btn.isConnected) btn.disabled = false; }
+}
+function alertIn(text) { if (!S) return; S.chat = S.chat.concat({ role: 'event', text }); renderChat(); }
+function refresh() { uiVer++; renderPanel(true); }
+function setTab(t) {
+  if (!TAB_LIST.some((x) => x[0] === t)) return;
+  tab = t;
+  if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t);
+  renderTabs(); renderPanel(true);
+  $('panel').scrollTop = 0;
+}
+
+/* Library helpers */
+const conn = (id) => (L && L.connectors.find((c) => c.id === id)) || null;
+const entityLabel = (id) => { const e = L && L.entities.find((x) => x.id === id); return e ? e.label : id; };
+const platformOf = (id) => (L && (L.platforms.find((p) => p.id === id) || L.platforms[0])) || { id: 'any', name: 'Any platform' };
+const connName = (role) => (S.connectors[role] && S.connectors[role].name) || (role === 'source' ? 'Source connection' : 'Target connection');
+
+/* Drafts: a form renders from its draft when there is one, else from the saved state. */
+function baseOf(key) {
+  if (key === 'conn:source') return JSON.stringify(S.connectors.source);
+  if (key === 'conn:target') return JSON.stringify(S.connectors.target);
+  if (key === 'incoming') return JSON.stringify(S.incoming);
+  if (key === 'route') return JSON.stringify(S.transformers);
+  if (key === 'outgoing') return JSON.stringify(S.outgoing);
+  return '';
+}
+function draft(key, make) { return drafts[key] || { data: make(), base: null }; }
+function touch(key, d) {
+  if (!drafts[key]) { d.base = baseOf(key); drafts[key] = d; if (S) renderTabs(); }
+  document.querySelectorAll('[data-dirty="' + key + '"]').forEach((el) => { el.hidden = false; });
+}
+function staleNote(key) {
+  const d = drafts[key];
+  if (!d || d.base === baseOf(key)) return null;
+  return h('p', { class: 'note' }, 'This was changed (by the assistant or another tab) after you started editing. Save to keep your version, or discard to load the new one.');
+}
+function formBar(key, onSave, extra) {
+  return h('div', { class: 'formbar' },
+    h('button', { class: 'btn primary', type: 'button', text: 'Save', onclick: (e) => onSave(e.currentTarget) }),
+    h('button', { class: 'btn', type: 'button', text: 'Discard changes', 'data-dirty': key, hidden: !drafts[key], onclick: () => { delete drafts[key]; delete jsonText[key]; formErr[key] = null; renderTabs(); refresh(); } }),
+    h('span', { class: 'chip warn', text: 'Unsaved changes', 'data-dirty': key, hidden: !drafts[key] }),
+    extra || null,
+    formErr[key] ? h('p', { class: 'err', style: 'flex-basis: 100%', text: formErr[key] }) : null);
+}
+
+/* Bound inputs: change a draft object in place and mark the form dirty. */
+function bindInput(key, d, obj, prop, attrs) {
+  attrs = attrs || {};
+  const tag = attrs.multiline ? 'textarea' : 'input';
+  const el = h(tag, {
+    class: 'inp' + (attrs.mono ? ' mono' : '') + (attrs.code ? ' code' : ''), type: tag === 'input' ? (attrs.type || 'text') : null,
+    rows: attrs.rows || null, placeholder: attrs.placeholder || null, id: attrs.id || null, spellcheck: attrs.mono || attrs.code ? 'false' : null,
+    autocomplete: 'off', 'aria-label': attrs.label || null, 'data-ph': attrs.noPh ? 'no' : null, readonly: attrs.readonly || null,
+    value: obj[prop] == null ? '' : String(obj[prop]),
+    oninput: (e) => { obj[prop] = attrs.type === 'number' ? (e.target.value === '' ? '' : Number(e.target.value)) : e.target.value; touch(key, d); if (attrs.after) attrs.after(e); }
+  });
+  return el;
+}
+function bindSelect(key, d, obj, prop, options, attrs) {
+  attrs = attrs || {};
+  return h('select', {
+    class: 'inp', id: attrs.id || null, disabled: attrs.disabled || null, 'aria-label': attrs.label || null,
+    value: obj[prop] == null ? options[0][0] : String(obj[prop]),
+    onchange: (e) => { obj[prop] = e.target.value; touch(key, d); if (attrs.structural) refresh(); if (attrs.after) attrs.after(e); }
+  }, options.map((o) => h('option', { value: o[0], text: o[1] })));
+}
+function field(label, input, hint, opts) {
+  opts = opts || {};
+  const id = input && input.id ? input.id : null;
+  return h('div', { class: 'field' + (opts.span ? ' span2' : '') },
+    label ? h(id ? 'label' : 'span', { class: (id ? '' : 'lab ') + (opts.req ? 'req' : ''), for: id, text: label }) : null,
+    input, hint ? h('span', { class: 'hint', text: hint }) : null);
+}
+let idSeq = 0;
+const nid = (p) => (p || 'f') + '-' + (++idSeq);
+
+/* Key-value rows editor (query parameters, headers, Set values) */
+function kvEditor(key, d, rows, opts) {
+  opts = opts || {};
+  return h('div', { class: 'kv' },
+    rows.map((r, i) => h('div', { class: 'kvrow' + (opts.json ? ' three' : '') },
+      bindInput(key, d, r, 'k', { mono: true, placeholder: opts.kph || 'name', label: (opts.klabel || 'Name') + ' ' + (i + 1) }),
+      bindInput(key, d, r, 'v', { mono: true, placeholder: opts.vph || 'value', label: (opts.vlabel || 'Value') + ' ' + (i + 1) }),
+      opts.json ? h('label', { class: 'check', title: 'Read the value as JSON (true, 12, ["a"], {...})' }, h('input', { type: 'checkbox', checked: r.json || null, onchange: (e) => { r.json = e.target.checked; touch(key, d); } }), 'JSON') : null,
+      h('button', { class: 'btn icon', type: 'button', title: 'Remove', 'aria-label': 'Remove row ' + (i + 1), text: '✕', onclick: () => { rows.splice(i, 1); touch(key, d); refresh(); } }))),
+    h('div', null, h('button', { class: 'btn small', type: 'button', text: opts.addText || 'Add a row', onclick: () => { rows.push({ k: opts.kdefault || '', v: '', json: false }); touch(key, d); refresh(); } })));
+}
+
+/* =====================================================================
+   Header, tabs, chat
+   ===================================================================== */
+function renderHeader() {
+  const r = S.route, s = conn(r.source), t = conn(r.target);
+  $('route').textContent = (S.systems.source || (s && s.name) || '?') + '  →  ' + (S.systems.target || (t && t.name) || '?') + '  ·  ' + entityLabel(r.entity);
+  const firstOpen = S.steps.findIndex((x) => !x.done);
+  $('phases').replaceChildren(...S.steps.map((x, i) => h('li', { class: x.done ? 'done' : i === firstOpen ? 'now' : '', text: x.label })));
+  const chat = S.mode === 'chat';
+  $('mode-chip').className = 'chip ' + (chat ? 'ok' : 'warn');
+  $('mode-chip').textContent = chat ? 'Assistant: built-in chat' : 'Assistant: Claude in Chrome';
+  $('chat-mode').textContent = chat ? 'Claude API' : 'Claude in Chrome';
+}
+function tabStatus(id) {
+  const ok = (t) => t && ((t.status >= 200 && t.status < 300) || t.signedIn === true);
+  switch (id) {
+    case 'plan': return S.planConfirmed ? 'ok' : S.plan ? 'warn' : '';
+    case 'integrate': return S.steps.every((x) => x.done) ? 'ok' : S.planConfirmed ? 'warn' : '';
+    case 'connections': return ok(S.tests.source) && ok(S.tests.target) ? 'ok' : (S.missingSecrets.source.length || S.missingSecrets.target.length) ? 'warn' : (S.tests.source && !ok(S.tests.source)) || (S.tests.target && !ok(S.tests.target)) ? 'bad' : '';
+    case 'incoming': return S.samples.length ? 'ok' : S.incoming ? 'warn' : '';
+    case 'route': return S.transformers.length ? (S.problems.length ? 'warn' : 'ok') : '';
+    case 'outgoing': return S.outgoing ? 'ok' : '';
+    case 'runs': return S.lastDryRun ? (S.lastDryRun.summary.failed ? 'bad' : 'ok') : '';
+    default: return '';
+  }
+}
+function renderTabs() {
+  $('tabs').replaceChildren(...TAB_LIST.map(([id, label]) => h('button', {
+    type: 'button', role: 'tab', 'aria-selected': tab === id ? 'true' : 'false', id: 'tab-' + id,
+    onclick: () => setTab(id)
+  }, id === 'library' ? null : h('span', { class: 'dot ' + tabStatus(id), 'aria-hidden': 'true' }), label,
+    drafts[id === 'connections' ? 'conn:source' : id] || (id === 'connections' && drafts['conn:target']) ? h('span', { class: 'small muted', text: '(unsaved)' }) : null)));
+}
+function renderChat() {
+  const log = $('log'), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const items = S.chat.length ? S.chat.map((m) => h('div', { class: 'msg ' + m.role }, m.text, m.tools && m.tools.length ? h('span', { class: 'used', text: 'Used: ' + uniq(m.tools).join(', ') }) : null))
+    : [h('div', { class: 'msg assistant', text: 'Hi, I am NEO. On the Plan tab, choose a source, what moves and a target: the field mapping fills in straight away from the library, with no API key or token. Check the rows marked Check, confirm the mapping, and the Integrate tab walks you through connecting, reading a sample, testing and sending one record.' })];
+  log.replaceChildren(...items);
+  if (atBottom) log.scrollTop = log.scrollHeight;
+
+  if (!$('cards').contains(document.activeElement)) {
+    const cards = S.pendingSecrets.map((p) => {
+      const id = 'sec-' + p.name;
+      const input = h('input', { class: 'inp', type: 'password', id, autocomplete: 'off', spellcheck: 'false' });
+      const btn = h('button', { class: 'btn primary', type: 'submit', text: 'Save' });
+      return h('form', { class: 'card-secret', onsubmit: (e) => {
+        e.preventDefault();
+        if (!input.value) return;
+        const v = input.value; input.value = '';
+        act('/api/secret', { name: p.name, value: v }, btn).then(() => { if (!busy && S.mode !== 'browser') say('I entered ' + p.name + '.'); });
+      } },
+        h('label', { for: id, text: p.label }),
+        p.help ? h('p', { class: 'small muted', text: p.help }) : null,
+        h('div', { class: 'row' }, h('div', { class: 'grow' }, input), btn),
+        h('p', { class: 'small muted', text: 'Goes straight to the local server as ' + p.name + '. The assistant never sees it, and it is forgotten when the server stops.' }));
+    });
+    if (S.pendingApproval) {
+      const a = S.pendingApproval;
+      const yes = h('button', { class: 'btn primary', type: 'button', text: 'Approve and send ' + a.records + ' ' + noun(a.records) });
+      const no = h('button', { class: 'btn', type: 'button', text: 'Decline' });
+      yes.onclick = () => act('/api/approve', { approve: true }, yes).then(() => { if (!busy && S.mode !== 'browser') say('I approved the send. What do you see?'); });
+      no.onclick = () => act('/api/approve', { approve: false }, no);
+      cards.push(h('div', { class: 'card-approve' },
+        h('strong', { text: 'Send to ' + (S.systems.target || 'the target') + ' for real?' }),
+        a.note ? h('p', { class: 'small', text: a.note }) : null,
+        h('p', { class: 'small muted', text: 'This writes ' + a.records + ' ' + noun(a.records) + ' to the target system. Use a test environment.' }),
+        h('div', { class: 'row' }, yes, no)));
+    }
+    $('cards').replaceChildren(...cards);
+  }
+  $('working').hidden = !busy;
+  $('sendbtn').disabled = busy;
+  const browserMode = S.mode === 'browser';
+  $('composer').hidden = browserMode;
+  $('browser-mode').hidden = !browserMode;
+  $('browser-mode').classList.toggle('compact', S.chat.length > 0);
+  document.body.classList.toggle('busy', busy);
+}
+async function say(text) {
+  busy = true;
+  S.chat = S.chat.concat({ role: 'user', text }); renderChat();
+  try { render(await api('/api/chat', { message: text }), true); }
+  catch (e) { alertIn(e.message); }
+  finally { busy = false; renderChat(); renderPanel(true); }
+}
+
+/* =====================================================================
+   Plan tab: the route, the automatic field mapping, the functional answer
+   ===================================================================== */
+const STATUS = { mapped: ['ok', 'Mapped'], decision: ['warn', 'Needs a decision'], gap: ['gap', 'No source'] };
+/* Record types that can be chosen: all of them. */
+const READY_KINDS = { products: true, customers: true, orders: true, invoices: true, stock: true, prices: true };
+const CONF = { sure: ['ok', 'Sure'], likely: ['plain', 'Likely'], check: ['warn', 'Check this'], default: ['plain', 'Default value'], set: ['plain', 'Set by you'], reviewed: ['ok', 'Reviewed'], team: ['ok', 'Team mapping'] };
+const TYPE_TEXT = { text: 'text', number: 'number', boolean: 'true or false', status: 'status', list: 'list', json: 'setting', translations: 'text per language', localized: 'text per language', akeneoLocalized: 'text per language', akeneo: 'Akeneo value', akeneoPrice: 'price', id32: '32-character id', uuid: 'UUID', cents: 'amount in cents' };
+const HOW_TEXT = { copy: 'Copy', text: 'Copy as text', number: 'Convert to a number', boolean: 'Convert to true/false', status: 'Turn into a status', language: 'Text in one language', translations: 'All languages', first: 'First item', join: 'Join into one text', wrap: 'Put in a list', hexId: 'Stable id made from it', uuid: 'Stable UUID made from it', cents: 'Amount in cents', fromCents: 'From cents to an amount', fixed: 'Fixed value' };
+const GROUP_ORDER = { source: ['PIM', 'ERP', 'Webshop', 'CRM', 'Other', 'Local demo'], target: ['Webshop', 'ERP', 'PIM', 'CRM', 'Other', 'Local demo'] };
+let onlyAttention = false;
+
+function coverageChip(c, entity) {
+  const level = c.entities && c.entities[entity];
+  if (level === 'full') return chip('ok', 'Fully documented');
+  if (level === 'partial') return chip('warn', 'Main calls and fields');
+  return chip('gap', 'Not documented yet');
+}
+/** Whether the library can read (source) or write (target) this record type for a system, and with which call. */
+function fieldListChip(c, role, entity) {
+  const cv = L.coverage && L.coverage[c.id] && L.coverage[c.id][entity];
+  if (!cv) return coverageChip(c, entity);
+  const ok = role === 'source' ? cv.read : cv.write, call = role === 'source' ? cv.list : cv.send;
+  return [chip(ok ? 'ok' : 'gap', ok ? 'Field list ready' : 'No field list yet'), call ? h('div', { class: 'small muted mono', style: 'margin-top: 3px', text: call }) : null];
+}
+function docLink(c) { return c.source ? h('a', { href: c.source, target: '_blank', rel: 'noopener noreferrer', text: 'Official documentation' }) : null; }
+function connOptions(role) {
+  const groups = {};
+  L.connectors.filter((c) => c.can.includes(role)).forEach((c) => {
+    const g = c.builtin ? c.role : 'Added by the team';
+    (groups[g] = groups[g] || []).push(c);
+  });
+  const order = GROUP_ORDER[role] || [];
+  const rank = (g) => (order.indexOf(g) < 0 ? 99 : order.indexOf(g));
+  return Object.keys(groups).sort((a, b) => rank(a) - rank(b)).map((g) => h('optgroup', { label: g + ' (' + groups[g].length + ')' }, groups[g].map((c) => h('option', { value: c.id, text: c.name }))));
+}
+function setupFacts(c, role) {
+  const s = c.setup || {};
+  const call = role === 'source' ? s.incoming : s.outgoing;
+  return [
+    h('dt', { text: 'Connection' }), h('dd', { class: 'mono', text: s.connectionName || '-' }),
+    h('dt', { text: 'Base URI' }), h('dd', { class: 'mono', text: s.baseUrl || '-' }),
+    h('dt', { text: role === 'source' ? 'List call' : 'Write call' }), h('dd', { class: 'mono', text: call ? call.request.method + ' ' + call.request.path : 'Not in the library yet' }),
+    role === 'source' && call ? [h('dt', { text: 'Paging' }), h('dd', { class: 'mono', text: call.paging.type + (call.itemsPath ? ', items at ' + call.itemsPath : '') })] : null,
+    role === 'target' && call && call.required.length ? [h('dt', { text: 'Required' }), h('dd', { class: 'mono', text: call.required.join(', ') })] : null
+  ];
+}
+function socket(role) {
+  const r = S.route, c = conn(role === 'source' ? r.source : r.target);
+  const id = 'sel-' + role;
+  const sel = h('select', { class: 'inp', id, value: c ? c.id : '', onchange: (e) => runForm('set_route', { [role]: e.target.value }) }, connOptions(role));
+  if (!c) return h('div', { class: 'socket' }, h('label', { for: id, text: role === 'source' ? 'Source' : 'Target' }), sel, h('p', { class: 'err', text: 'This system is no longer in the library.' }));
+  const facts = [
+    h('dt', { text: 'System' }), h('dd', { text: c.role + ', ' + c.style }),
+    h('dt', { text: 'Sign-in' }), h('dd', { text: c.auth || 'Not described' }),
+    h('dt', { text: entityLabel(r.entity) }), h('dd', null, fieldListChip(c, role, r.entity)),
+    c.source ? [h('dt', { text: 'Based on' }), h('dd', null, docLink(c), c.checked ? ', checked ' + c.checked : '')] : null
+  ];
+  return h('div', { class: 'socket' },
+    h('label', { for: id, text: role === 'source' ? 'Source' : 'Target' }), sel,
+    h('dl', { class: 'facts' }, facts),
+    details('plan-docs-' + role, 'docs', 'Documentation in the library', h('pre', { text: c.docs || 'No documentation added.' })),
+    details('plan-setup-' + role, 'docs', 'Setup template', h('dl', { class: 'facts', style: 'margin-top:10px' }, setupFacts(c, role))));
+}
+function details(key, cls, summary, ...body) {
+  return h('details', { class: cls, open: openSet.has(key) || null, ontoggle: (e) => { if (e.target.open) openSet.add(key); else openSet.delete(key); } }, h('summary', { text: summary }), ...body);
+}
+/** What moves: one click between the source and the target. */
+function entityButtons() {
+  const r = S.route;
+  return h('div', { class: 'kinds', role: 'radiogroup', 'aria-labelledby': 'lab-kinds' }, L.entities.map((e) => {
+    const on = r.entity === e.id, ready = READY_KINDS[e.id];
+    return h('button', {
+      type: 'button', role: 'radio', class: 'kind' + (on ? ' on' : ''), 'aria-checked': on ? 'true' : 'false', disabled: (!ready && !on) || null,
+      title: ready ? 'Map ' + e.label.toLowerCase() : 'Coming next: this version maps products',
+      onclick: () => { if (!on) runForm('set_route', { entity: e.id }); }
+    }, h('span', { text: e.label }), ready ? null : h('span', { class: 'soon', text: 'next' }));
+  }));
+}
+function renderPlan() {
+  const r = S.route, s = conn(r.source), t = conn(r.target);
+  const notes = [];
+  if (r.source === r.target) notes.push('Source and target are the same system. Choose two different systems.');
+  if (!READY_KINDS[r.entity]) notes.push('This version maps products end to end; ' + entityLabel(r.entity).toLowerCase() + ' come next.');
+  const canSwap = s && t && s.can.includes('target') && t.can.includes('source');
+  const route = h('section', { class: 'block' },
+    h('div', { class: 'page-head' }, h('h2', null, h('span', { class: 'n', text: '1' }), 'Choose the route'),
+      h('p', { class: 'small muted', text: 'The source, what moves and the target. The field mapping below fills in as soon as you choose.' })),
+    h('div', { class: 'bay' }, socket('source'),
+      h('div', { class: 'cable' }, h('div', { class: 'wire', 'aria-hidden': 'true' }),
+        h('div', { class: 'plate' }, h('span', { class: 'lab-mid', id: 'lab-kinds', text: 'What moves' }), entityButtons(),
+          h('button', { class: 'linkbtn', type: 'button', text: 'Swap direction', disabled: !canSwap || null, onclick: () => runForm('set_route', { source: r.target, target: r.source }) }))),
+      socket('target')),
+    notes.length ? h('p', { class: 'note', text: notes.join(' ') }) : null);
+  return [h('div', { class: 'page' + (busy ? ' busy' : '') },
+    h('div', { class: 'page-head' }, h('div', null, h('h2', { text: 'Integration Assistant' }),
+      h('p', { class: 'lede', text: 'Choose a source, what moves and a target. NEO fills in the field mapping from its library straight away: no API key, no token and no AI needed. Check the rows it marks, confirm, then connect and test on the Integrate tab.' }))),
+    route, mappingSection(), answerSection(), assistantSection())];
+}
+function sameRoute(x) { const r = S.route; return Boolean(x && x.source === r.source && x.target === r.target && x.entity === r.entity); }
+function mapChange(c) { return runForm('update_mapping', { changes: [c] }, null, 'mapping'); }
+function parseFixed(v, t) {
+  const x = String(v).trim();
+  if (!t || t.type === 'text' || t.type === 'translations') return v;
+  if (/^(true|false)$/.test(x)) return x === 'true';
+  if (/^-?\d+(\.\d+)?$/.test(x)) return Number(x);
+  if (/^[[{]/.test(x)) { try { return JSON.parse(x); } catch (e) { return v; } }
+  return v;
+}
+function langPick(a) {
+  const used = (S.plan.mapping.find((m) => m.how && m.how.type === 'language') || { how: {} }).how.lang;
+  const cur = used || a.language || '';
+  const langs = uniq([cur].concat(a.languages || [])).filter(Boolean);
+  return h('label', { class: 'check' }, 'Language for one-text fields',
+    h('select', { class: 'inp', style: 'width: auto; padding: 3px 30px 3px 8px', value: cur, onchange: (e) => runForm('update_mapping', { language: e.target.value }, null, 'mapping') },
+      langs.map((l) => h('option', { value: l, text: l }))));
+}
+/** One row of the mapping: target field, source field, how it converts, the result on the sample. */
+function mapRow(m, t, a, lookupNames) {
+  const fixed = Boolean(m.how && m.how.type === 'fixed');
+  const fields = a.sourceFields || [];
+  const own = fields.filter((f) => !f.lookup);
+  const fromLookup = Boolean(m.source && lookupNames.some((l) => m.source.startsWith(l + '.')));
+  const emptyReq = m.required && m.status !== 'gap' && !m.needsLookup && !fromLookup && (m.preview === null || m.preview === undefined);
+  const attention = m.status !== 'mapped' || emptyReq;
+  const opt = (f) => h('option', { value: f.path, text: f.path + (f.example !== undefined && f.example !== null && f.example !== '' ? '   =  ' + String(f.example).slice(0, 40) : '') });
+  const srcSel = h('select', {
+    class: 'inp', 'aria-label': 'Source field for ' + m.target, value: fixed ? '=fixed' : (m.source || ''),
+    onchange: (e) => { const v = e.target.value; if (v === '=fixed') mapChange({ target: m.target, value: t.default !== undefined ? t.default : '' }); else mapChange({ target: m.target, source: v }); }
+  },
+    h('option', { value: '', text: m.required ? 'No source (required)' : 'No source' }),
+    h('option', { value: '=fixed', text: 'A fixed value' }),
+    own.length ? h('optgroup', { label: 'Fields of the record' }, own.map(opt)) : null,
+    lookupNames.map((l) => h('optgroup', { label: 'From the lookup "' + l + '"' }, fields.filter((f) => f.lookup === l).map(opt))),
+    m.source && !fields.some((f) => f.path === m.source) ? h('optgroup', { label: 'Other' }, h('option', { value: m.source, text: m.source })) : null);
+  let howCell;
+  if (fixed) {
+    const v = m.how.value;
+    howCell = h('input', { class: 'inp mono', value: v === undefined || v === null ? '' : typeof v === 'string' ? v : JSON.stringify(v), placeholder: 'Type the value', 'aria-label': 'Fixed value for ' + m.target, 'data-ph': 'no',
+      onchange: (e) => mapChange({ target: m.target, value: parseFixed(e.target.value, t) }) });
+  } else if (m.source) {
+    const cur = m.how ? m.how.type : 'copy';
+    const opts = uniq((t.options || ['copy']).concat([cur]));
+    const langBox = cur === 'language' && m.from && (m.from.langs || []).length > 1;
+    howCell = [h('select', {
+      class: 'inp', 'aria-label': 'How ' + m.target + ' is filled', value: cur,
+      onchange: (e) => {
+        const how = { type: e.target.value };
+        if (how.type === 'language') how.lang = (m.how && m.how.lang) || a.language || 'en';
+        if (how.type === 'status' && m.how) Object.assign(how, { values: m.how.values, trueValues: m.how.trueValues, invert: m.how.invert });
+        mapChange({ target: m.target, how });
+      }
+    }, opts.map((o) => h('option', { value: o, text: o === cur && m.transform && !langBox ? m.transform : HOW_TEXT[o] || o }))),
+    langBox ? h('select', { class: 'inp', style: 'margin-top: 4px', 'aria-label': 'Language for ' + m.target, value: m.how.lang,
+      onchange: (e) => mapChange({ target: m.target, how: { type: 'language', lang: e.target.value } }) }, m.from.langs.map((l) => h('option', { value: l, text: l }))) : null];
+  } else howCell = h('span', { class: 'small muted', text: '-' });
+  const res = m.previewError ? h('span', { class: 'err', text: m.previewError })
+    : m.preview !== null && m.preview !== undefined ? h('span', { text: m.preview })
+    : m.needsLookup ? h('span', { class: 'small muted', text: 'Needs a lookup that finds the id' })
+    : fromLookup ? h('span', { class: 'small muted', text: 'Filled by the lookup when the route runs' })
+    : m.source || fixed ? (emptyReq ? chip('bad', 'Empty in the sample') : h('span', { class: 'small muted', text: 'Empty here, so it is left out' }))
+    : h('span', { class: 'small muted', text: '-' });
+  const st = statusChip(m);
+  return h('tr', { class: attention ? 'attn' : null },
+    h('td', { class: 'tf' }, h('div', { class: 'tname' }, h('span', { text: m.target }), m.required ? h('span', { class: 'reqtag', text: 'required' }) : null),
+      h('div', { class: 'typehint', text: (TYPE_TEXT[t.type] || t.type || 'text') + (t.label ? '  ·  ' + t.label : '') }),
+      m.note ? h('div', { class: 'typehint', text: m.note }) : null),
+    h('td', { class: 'link' }, h('span', { class: 'conn ' + m.status, 'aria-hidden': 'true' })),
+    h('td', { class: 'src' }, srcSel, m.example !== undefined && m.example !== null && !fixed ? h('span', { class: 'ex', text: 'Sample: ' + m.example }) : null),
+    h('td', { class: 'how' }, howCell),
+    h('td', { class: 'res' }, res),
+    h('td', null, st),
+    h('td', null, m.required ? null : h('button', { class: 'btn icon', type: 'button', title: 'Leave this field out', 'aria-label': 'Leave out ' + m.target, text: '✕', onclick: () => mapChange({ target: m.target, remove: true }) })));
+}
+/* ---------- the arrow mapper: source fields on the left, target fields on the right ---------- */
+const NOUN = { products: ['product', 'products'], customers: ['customer', 'customers'], orders: ['order', 'orders'], invoices: ['invoice', 'invoices'], stock: ['stock record', 'stock records'], prices: ['price', 'prices'] };
+function noun(n) { const x = NOUN[S && S.route && S.route.entity] || ['record', 'records']; return n === 1 ? x[0] : x[1]; }
+/* A demo route per record type that runs end to end against the local mock. */
+const DEMO_ROUTES = { products: ['demo-pim', 'demo-shop'], customers: ['demo-shop', 'demo-erp'], orders: ['demo-shop', 'demo-erp'], stock: ['demo-erp', 'demo-shop'], prices: ['demo-erp', 'demo-shop'], invoices: ['demo-erp', 'demo-shop'] };
+let armedSource = null;      // a source field picked with a click, waiting for its target field
+let dragFrom = null;         // the source field being dragged
+let wireKeys = new Set();    // arrows already shown, so only new ones are drawn in
+let wiresRoute = '';
+let thoughtsOpen = false, thoughts = '', thinking = false;
+const wireObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const m = $('mapper'); if (m) drawWires(m); }) : null;
+const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function statusChip(m) {
+  return m.status === 'gap' ? chip('gap', m.required ? 'Required: no source' : 'No source')
+    : m.needsLookup ? chip('warn', 'Needs a lookup')
+    : m.status === 'decision' && m.confidence !== 'check' ? chip('warn', 'Needs a decision')
+    : chip(...(CONF[m.confidence] || ['plain', 'Mapped']));
+}
+function wireClass(m) {
+  if (m.needsLookup || m.status === 'decision' || m.confidence === 'check') return 'chk';
+  if (['set', 'team', 'reviewed'].includes(m.confidence)) return 'set';
+  return m.confidence === 'likely' ? 'likely' : 'sure';
+}
+function connect(target, source) {
+  armedSource = null;
+  return mapChange({ target, source });
+}
+const svgEl = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs || {}) el.setAttribute(k, attrs[k]); return el; };
+function wirePath(x1, y1, x2, y2) {
+  const dx = Math.max(36, (x2 - x1) * 0.5);
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${(x1 + dx).toFixed(1)} ${y1.toFixed(1)}, ${(x2 - dx).toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+/** Draw an arrow from every mapped source field to its target field. New arrows are drawn in. */
+function drawWires(root) {
+  const svg = root.querySelector('svg.wires');
+  if (!svg || !S || !S.plan) return;
+  const box = root.getBoundingClientRect();
+  if (!box.width) return;
+  svg.setAttribute('width', box.width); svg.setAttribute('height', box.height); svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+  const key = S.route.source + '>' + S.route.target + '>' + S.route.entity;
+  const fresh = key !== wiresRoute; wiresRoute = key;
+  const defs = svgEl('defs');
+  for (const c of ['sure', 'likely', 'chk', 'set', 'temp']) {
+    const mk = svgEl('marker', { id: 'ah-' + c, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+    mk.append(svgEl('path', { d: 'M 0 0 L 10 5 L 0 10 z', class: 'head ' + c }));
+    defs.append(mk);
+  }
+  const out = [defs], seen = new Set(), born = [];
+  for (const m of S.plan.mapping) {
+    if (!m.source || m.status === 'gap') continue;
+    const s = root.querySelector('.mf.s[data-path="' + CSS.escape(m.source) + '"]');
+    const t = root.querySelector('.mf.t[data-target="' + CSS.escape(m.target) + '"]');
+    if (!s || !t) continue;
+    const a = s.getBoundingClientRect(), b = t.getBoundingClientRect();
+    const d = wirePath(a.right - box.left, a.top + a.height / 2 - box.top, b.left - box.left - 2, b.top + Math.min(22, b.height / 2) - box.top);
+    const cls = wireClass(m), k = m.source + '>' + m.target;
+    seen.add(k);
+    const base = svgEl('path', { d, class: 'w base ' + cls, 'data-s': m.source, 'data-t': m.target, 'marker-end': 'url(#ah-' + cls + ')' });
+    out.push(base, svgEl('path', { d, class: 'w flow ' + cls, 'data-s': m.source, 'data-t': m.target }));
+    if (fresh || !wireKeys.has(k)) born.push(base);
+  }
+  wireKeys = seen;
+  svg.replaceChildren(...out);
+  if (!reduceMotion && born.length && typeof born[0].animate === 'function') {
+    born.forEach((el, i) => { const len = el.getTotalLength(); el.animate([{ strokeDasharray: len + ' ' + len, strokeDashoffset: len }, { strokeDasharray: len + ' ' + len, strokeDashoffset: 0 }], { duration: 650, delay: Math.min(i * 45, 600), easing: 'ease-out', fill: 'backwards' }); });
+  }
+}
+function hiWires(kind, key, on) {
+  const root = $('mapper');
+  if (!root) return;
+  const svg = root.querySelector('svg.wires');
+  svg.classList.toggle('focus', on);
+  svg.querySelectorAll('path.w').forEach((p) => p.classList.toggle('hi', on && p.getAttribute('data-' + kind) === key));
+}
+function tempWire(e) {
+  const root = $('mapper');
+  if (!root || !dragFrom) return;
+  const s = root.querySelector('.mf.s[data-path="' + CSS.escape(dragFrom) + '"]');
+  if (!s) return;
+  const box = root.getBoundingClientRect(), a = s.getBoundingClientRect();
+  const svg = root.querySelector('svg.wires');
+  let p = svg.querySelector('path.temp');
+  if (!p) { p = svgEl('path', { class: 'w temp', 'marker-end': 'url(#ah-temp)' }); svg.append(p); }
+  p.setAttribute('d', wirePath(a.right - box.left, a.top + a.height / 2 - box.top, e.clientX - box.left, e.clientY - box.top));
+}
+function clearTempWire() { const root = $('mapper'); const p = root && root.querySelector('path.temp'); if (p) p.remove(); }
+
+function arrowMapper(p, a, lookupNames) {
+  const rows = p.mapping;
+  const rowOf = new Map(rows.map((m) => [m.target, m]));
+  // Every target field of the target, mapped or not, so any of them can take an arrow.
+  const targets = (a.targetFields || []).map((t) => t.path);
+  rows.forEach((m) => { if (!targets.includes(m.target)) targets.push(m.target); });
+  const fields = (a.sourceFields || []).slice();
+  rows.forEach((m) => { if (m.source && !fields.some((f) => f.path === m.source)) fields.push({ path: m.source, example: m.example }); });
+  // Source fields in the order of the first target they feed, so the arrows cross as little as possible.
+  const first = new Map();
+  targets.forEach((t, i) => { const m = rowOf.get(t); if (m && m.source && !first.has(m.source)) first.set(m.source, i); });
+  const rank = (f) => (first.has(f.path) ? first.get(f.path) : 1000 + fields.indexOf(f));
+  const used = new Set(rows.filter((m) => m.source && m.status !== 'gap').map((m) => m.source));
+  const tf = {}; (a.targetFields || []).forEach((x) => { tf[x.path] = x; });
+
+  const srcItem = (f) => h('div', {
+    class: 'mf s' + (used.has(f.path) ? ' used' : '') + (armedSource === f.path ? ' armed' : ''), 'data-path': f.path, draggable: 'true', tabindex: '0', role: 'button',
+    'aria-label': 'Source field ' + f.path + (armedSource === f.path ? '. Picked: now choose a target field.' : ''), title: 'Drag onto a target field, or click it and then a target field',
+    ondragstart: (e) => { e.dataTransfer.setData('text/plain', f.path); e.dataTransfer.effectAllowed = 'link'; dragFrom = f.path; e.currentTarget.classList.add('dragging'); },
+    ondragend: (e) => { e.currentTarget.classList.remove('dragging'); dragFrom = null; clearTempWire(); },
+    onclick: () => { armedSource = armedSource === f.path ? null : f.path; refresh(); },
+    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); armedSource = armedSource === f.path ? null : f.path; refresh(); } },
+    onmouseenter: () => hiWires('s', f.path, true), onmouseleave: () => hiWires('s', f.path, false)
+  }, h('span', { class: 'mf-name', text: f.path }),
+    f.example !== undefined && f.example !== null && f.example !== '' ? h('span', { class: 'mf-ex', text: 'e.g. ' + String(f.example).slice(0, 70) }) : null,
+    h('span', { class: 'port', 'aria-hidden': 'true' }));
+
+  const tgtItem = (path) => {
+    const m = rowOf.get(path) || { target: path, status: 'none', required: Boolean(tf[path] && tf[path].required) };
+    const t = tf[path] || {};
+    const fixed = Boolean(m.how && m.how.type === 'fixed');
+    const fromLookup = Boolean(m.source && lookupNames.some((l) => m.source.startsWith(l + '.')));
+    const mapped = m.status !== 'none' && m.status !== 'gap' && (m.source || fixed);
+    const result = m.preview !== null && m.preview !== undefined ? m.preview : null;
+    return h('div', {
+      class: 'mf t' + (m.status === 'gap' ? ' gap' : m.status === 'none' ? ' free' : ' ' + wireClass(m)) + (armedSource ? ' can-take' : ''), 'data-target': path, tabindex: '0', role: 'button',
+      'aria-label': 'Target field ' + path + (m.source ? ', filled from ' + m.source : fixed ? ', a fixed value' : ', no source') + (armedSource ? '. Press Enter to fill it from ' + armedSource + '.' : ''),
+      ondragover: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'link'; e.currentTarget.classList.add('over'); },
+      ondragleave: (e) => e.currentTarget.classList.remove('over'),
+      ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); clearTempWire(); const src = e.dataTransfer.getData('text/plain') || dragFrom; dragFrom = null; if (src) connect(path, src); },
+      onclick: (e) => { if (e.target.closest('button')) return; if (armedSource) connect(path, armedSource); },
+      onkeydown: (e) => { if ((e.key === 'Enter' || e.key === ' ') && armedSource && !e.target.closest('button')) { e.preventDefault(); connect(path, armedSource); } },
+      onmouseenter: () => hiWires('t', path, true), onmouseleave: () => hiWires('t', path, false)
+    },
+      h('span', { class: 'port', 'aria-hidden': 'true' }),
+      h('div', { class: 'mf-main' }, h('span', { class: 'mf-name', text: path }), m.required ? h('span', { class: 'reqtag', text: 'required' }) : null,
+        fixed ? h('span', { class: 'mf-how', text: '= ' + JSON.stringify(m.how.value) }) : mapped && m.transform && m.transform !== 'Copy' ? h('span', { class: 'mf-how', text: m.transform }) : null),
+      h('div', { class: 'mf-sub' },
+        m.status === 'gap' || m.status === 'none' ? h('span', { class: 'mf-drop', text: m.required ? 'Drop a source field here (required)' : (t.label ? t.label + ': ' : '') + 'drop a source field here' })
+          : result !== null ? h('span', { class: 'mf-res', text: '→ ' + result })
+          : m.needsLookup ? h('span', { class: 'mf-res muted', text: 'needs a lookup that finds the id' })
+          : fromLookup ? h('span', { class: 'mf-res muted', text: 'filled by the lookup when the route runs' })
+          : h('span', { class: 'mf-res muted', text: 'empty here, so it is left out' }),
+        m.status === 'none' ? null : statusChip(m)),
+      mapped ? h('button', { class: 'btn icon mf-x', type: 'button', title: 'Remove this arrow', 'aria-label': 'Remove the arrow to ' + path, text: '✕', onclick: () => mapChange({ target: path, remove: true }) }) : null);
+  };
+
+  const s = conn(S.route.source) || {}, t = conn(S.route.target) || {};
+  const root = h('div', {
+    class: 'mapper', id: 'mapper',
+    ondragover: (e) => { if (dragFrom) tempWire(e); },
+    ondrop: () => clearTempWire()
+  },
+    svgEl('svg', { class: 'wires', 'aria-hidden': 'true' }),
+    h('div', { class: 'mcol' }, h('div', { class: 'mhead' }, h('span', { text: 'Source fields' }), h('span', { class: 'muted', text: s.name || '' })),
+      fields.filter((f) => !f.lookup).sort((x, y) => rank(x) - rank(y)).map(srcItem),
+      lookupNames.map((l) => [h('div', { class: 'msub', text: 'Added by the lookup "' + l + '"' }), fields.filter((f) => f.lookup === l).sort((x, y) => rank(x) - rank(y)).map(srcItem)]),
+      fields.length ? null : h('p', { class: 'empty', text: 'No source fields yet: paste a sample record below.' })),
+    h('div', { class: 'mgap', 'aria-hidden': 'true' }),
+    h('div', { class: 'mcol' }, h('div', { class: 'mhead' }, h('span', { text: 'Target fields' }), h('span', { class: 'muted', text: t.name || '' })),
+      targets.map(tgtItem)));
+  requestAnimationFrame(() => {
+    if (!root.isConnected) return;
+    drawWires(root);
+    if (wireObserver) { wireObserver.disconnect(); wireObserver.observe(root); }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (root.isConnected) drawWires(root); });
+  });
+  return h('div', { class: 'mapscroll' }, root);
+}
+/** When the route's systems have no field list for this record type: the systems that have one. */
+function suggestions() {
+  const r = S.route, cov = L.coverage || {};
+  const has = (id, role) => Boolean(cov[id] && cov[id][r.entity] && cov[id][r.entity][role === 'source' ? 'read' : 'write']);
+  const srcOk = has(r.source, 'source'), tgtOk = has(r.target, 'target');
+  if (srcOk && tgtOk) return null;
+  const pick = (role) => L.connectors.filter((c) => c.can.includes(role) && has(c.id, role) && c.id !== (role === 'source' ? r.target : r.source))
+    .sort((x, y) => (y.demo ? 1 : 0) - (x.demo ? 1 : 0)).slice(0, 9)
+    .map((c) => h('button', { class: 'btn small', type: 'button', text: c.name, onclick: () => runForm('set_route', { [role]: c.id }) }));
+  const demo = DEMO_ROUTES[r.entity];
+  return h('div', { class: 'note info suggest' },
+    h('p', null, h('strong', { text: 'Not every system has ' + entityLabel(r.entity).toLowerCase() + '. ' }),
+      !srcOk ? (conn(r.source) || {}).name + ' has no ' + entityLabel(r.entity).toLowerCase() + ' field list in the library. ' : '',
+      !tgtOk ? (conn(r.target) || {}).name + ' takes no ' + entityLabel(r.entity).toLowerCase() + ' in the library. ' : ''),
+    demo ? h('div', { class: 'row' }, h('button', { class: 'btn primary small', type: 'button', text: 'Use the demo route: ' + (conn(demo[0]) || {}).name + ' → ' + (conn(demo[1]) || {}).name,
+      onclick: () => runForm('set_route', { source: demo[0], target: demo[1] }) }), h('span', { class: 'small muted', text: 'Runs end to end on this computer.' })) : null,
+    !srcOk ? h('div', { class: 'row' }, h('span', { class: 'small', text: 'Sources with ' + entityLabel(r.entity).toLowerCase() + ':' }), pick('source')) : null,
+    !tgtOk ? h('div', { class: 'row' }, h('span', { class: 'small', text: 'Targets for ' + entityLabel(r.entity).toLowerCase() + ':' }), pick('target')) : null);
+}
+function decideBar(confirmed) {
+  const chat = S.mode === 'chat';
+  const ta = h('textarea', { class: 'inp', id: 'in-thoughts', rows: 3, value: thoughts, 'data-ph': 'no',
+    placeholder: 'For example: the name should be the Dutch text. Use ProductCode as the SKU. Leave the description out.', oninput: (e) => { thoughts = e.target.value; } });
+  const tName = (conn(S.route.target) || {}).name || 'the target';
+  return h('div', { class: 'decide' },
+    h('div', { class: 'row' },
+      h('button', { class: 'btn primary big', type: 'button', disabled: creating || null, text: creating ? 'Creating one ' + noun(1) + '...' : 'Create one ' + noun(1) + ' in ' + tName + (S.route.useSample ? ' from the pasted record' : ''),
+        title: 'Signs in where needed, builds the route from these arrows, tests the first records and sends the first one that passes', onclick: (e) => createOne(e.currentTarget) }),
+      confirmed
+        ? h('button', { class: 'btn', type: 'button', text: 'Step by step on Integrate', onclick: () => setTab('integrate') })
+        : h('button', { class: 'btn', type: 'button', text: 'Confirm, then go step by step', title: 'Opens the Integrate tab', onclick: (e) => act('/api/plan/confirm', {}, e.currentTarget).then((x) => { if (x) setTab('integrate'); }) }),
+      h('span', { class: 'muted', text: 'or' }),
+      h('button', { class: 'btn', type: 'button', 'aria-expanded': thoughtsOpen ? 'true' : 'false', text: thoughtsOpen ? 'Hide your thoughts' : 'Add your thoughts', onclick: () => { thoughtsOpen = !thoughtsOpen; refresh(); if (thoughtsOpen) setTimeout(() => { const el = $('in-thoughts'); if (el) el.focus(); }, 0); } }),
+      h('span', { class: 'small muted', text: S.route.useSample ? 'One click signs in to the target where needed, runs the route on your record and sends it. Your thoughts go to Claude, which moves the arrows.' : 'One click signs in where needed, builds the route, tests and sends one ' + noun(1) + '. Your thoughts go to Claude, which moves the arrows.' })),
+    previewBox(),
+    createCard(),
+    thoughtsOpen ? h('div', { class: 'thoughts' },
+      field('Your thoughts on the mapping', ta, chat ? 'Write it the way you would tell a colleague. Claude changes only the rows you write about.' : 'Calling Claude needs ANTHROPIC_API_KEY on the server; it is not set, so this copies the request for Claude in Chrome instead.'),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn primary', type: 'button', disabled: thinking || null, text: thinking ? 'Claude is correcting the mapping...' : chat ? 'Ask Claude to correct the mapping' : 'Copy for Claude in Chrome', onclick: (e) => refineWithClaude(e.currentTarget) }),
+        thinking ? h('span', { class: 'small muted', text: 'This can take a minute. The arrows move when Claude is done.' }) : null)) : null);
+}
+let creating = false, createError = '';
+function isConnected(role) {
+  const c = S.connectors[role], t = S.tests[role];
+  return Boolean(c && t && ((t.status >= 200 && t.status < 300) || t.signedIn) && (!c.libraryId || c.libraryId === S.route[role]) && !(S.missingSecrets[role] || []).length);
+}
+/** One click: sign in where needed, then build, read, test and send one record. */
+async function createOne() {
+  if (creating) return;
+  createError = '';
+  const pasted = Boolean(S.route.useSample);
+  for (const role of pasted ? ['target'] : ['source', 'target']) {
+    if (isConnected(role)) continue;
+    const name = (conn(S.route[role]) || {}).name || 'the ' + role;
+    const ok = await openConnect(role, { auto: true, reason: 'To create one ' + noun(1) + ', NEO first signs in to ' + name + '. You do this once; the keys stay in this server\'s memory until it stops.' });
+    if (!ok) return;
+  }
+  creating = true; refresh();
+  try { render(await api('/api/create-one', { from: pasted ? 'sample' : 'source' }), true); }
+  catch (e) { createError = e.message; alertIn(e.message); }
+  finally { creating = false; refresh(); }
+}
+function createCard() {
+  const c = S.lastCreate;
+  const tName = (conn(S.route.target) || {}).name || 'the target';
+  if (creating) return h('p', { class: 'note info', text: 'Reading ' + ((conn(S.route.source) || {}).name || 'the source') + ', testing the mapping on its first ' + noun(2) + ' and sending the first one that passes to ' + tName + '...' });
+  if (createError) return h('p', { class: 'note err', text: createError });
+  if (!c || c.entity !== S.route.entity || c.targetId !== S.route.target) return null;
+  const tried = c.tried || [];
+  const passed = tried.length ? h('details', { class: 'docs' }, h('summary', { text: 'Passed over first (' + tried.length + ')' }), h('ul', { class: 'plain', style: 'margin-top: 8px' }, tried.map((t) => h('li', { text: t.record + ': ' + t.reason })))) : null;
+  const two = (a, b) => h('div', { class: 'pair' }, a, b);
+  const box = (title, v) => h('div', null, h('h4', { text: title }), h('pre', { text: v === undefined || v === null ? '(nothing)' : pretty(v) }));
+  const again = h('div', { class: 'row' },
+    h('button', { class: 'btn small', type: 'button', text: 'Run it again', onclick: () => createOne() }),
+    h('button', { class: 'linkbtn', type: 'button', text: 'See every step', onclick: () => setTab('runs') }),
+    h('button', { class: 'linkbtn', type: 'button', text: 'Open the route', onclick: () => setTab('route') }));
+  if (c.outcome === 'sent') {
+    return h('div', { class: 'created ok' },
+      h('div', { class: 'row' }, chip('ok', 'Created'), h('strong', { text: noun(1)[0].toUpperCase() + noun(1).slice(1) + ' ' + c.record + (c.from === 'pasted' ? ' (the pasted record)' : '') + ' is in ' + c.target + '.' }),
+        h('span', { class: 'small muted mono', text: c.request.method + ' ' + c.request.path + ' answered ' + (c.answer ? c.answer.status : '?') })),
+      two(box('What NEO sent', c.request.body), box('The answer of ' + c.target, c.answer && c.answer.body)), passed, again);
+  }
+  if (c.outcome === 'failed') {
+    return h('div', { class: 'created bad' },
+      h('div', { class: 'row' }, chip('bad', 'Refused'), h('strong', { text: c.target + ' refused ' + noun(1) + ' ' + c.record + '.' })),
+      h('p', { class: 'err', text: c.error ? c.error.message : 'The send failed.' }),
+      two(box('The answer of ' + c.target, c.answer && c.answer.body), box('What NEO sent', c.request && c.request.body)),
+      h('p', { class: 'small muted', text: 'The answer usually names the field. Change its arrow above, then run it again.' }), passed, again);
+  }
+  return h('div', { class: 'created warn' },
+    h('div', { class: 'row' }, chip('warn', 'Nothing sent'), h('strong', { text: 'None of the first ' + tried.length + ' ' + noun(2) + ' passed the test, so nothing was sent.' })),
+    h('ul', { class: 'plain' }, tried.slice(0, 6).map((t) => h('li', { text: t.record + ': ' + t.reason }))),
+    h('p', { class: 'small muted', text: 'Fix the arrows the reasons name, then run it again.' }), again);
+}
+async function refineWithClaude(btn) {
+  const text = String(thoughts || '').trim();
+  if (!text) { alertIn('Write your thoughts on the mapping first.'); return; }
+  if (S.mode !== 'chat') {
+    copy('These are my thoughts on the field mapping on the Plan tab of this page: ' + text + '\nCorrect the mapping with update_mapping (keep the rows that are right), then tell me in a few lines what you changed. Read window.poc.help() first.', btn);
+    alertIn('Copied the request with your thoughts. Paste it in the Claude side panel: Claude in Chrome corrects the mapping on this page.');
+    return;
+  }
+  thinking = true; busy = true; renderChat(); refresh();
+  try { const s = await api('/api/mapping/refine', { thoughts: text }); thoughts = ''; thoughtsOpen = false; render(s, true); }
+  catch (e) { alertIn(e.message); }
+  finally { thinking = false; busy = false; renderChat(); refresh(); }
+}
+function mappingSection() {
+  const p = S.plan;
+  const head = h('h2', null, h('span', { class: 'n', text: '2' }), 'Check the field mapping');
+  if (!p || !sameRoute(p.route)) return h('section', { class: 'block' }, head, h('p', { class: 'empty', text: 'The mapping appears here when the source and the target are chosen.' }));
+  const a = p.auto || {};
+  const rows = p.mapping;
+  const tf = {}; (a.targetFields || []).forEach((x) => { tf[x.path] = x; });
+  const lookupNames = uniq((p.lookups || []).map((l) => l.as).concat((a.sourceFields || []).filter((f) => f.lookup).map((f) => f.lookup)));
+  const confirmed = Boolean(S.planConfirmed);
+  const n = (f) => rows.filter(f).length;
+  const nMapped = n((m) => m.status === 'mapped'), nCheck = n((m) => m.status === 'decision'), nGap = n((m) => m.status === 'gap');
+  const s = conn(S.route.source) || {}, t = conn(S.route.target) || {};
+  const ORIGIN = {
+    library: 'NEO filled this in automatically from its library: no API key, token or AI needed.',
+    reviewed: 'A mapping the team reviewed for this route, kept in the library.',
+    team: 'The team\'s saved mapping for this route' + (a.savedAt ? ', saved ' + String(a.savedAt).slice(0, 10) : '') + '.',
+    assistant: 'Written by Claude.'
+  };
+  const EXAMPLE = {
+    example: 'The grey values are from a made-up example ' + noun(1) + ' of ' + (s.name || 'the source') + ' in the library, not from your system. They show what each arrow would send. Connect on the Integrate tab and read a sample to map from your own data.',
+    sample: 'The grey values are from the record you pasted below.',
+    read: 'The grey values are from the record read from ' + (s.name || 'the source') + '.'
+  };
+  const bar = h('div', { class: 'mapbar' },
+    chip('ok', nMapped + ' mapped'), nCheck ? chip('warn', nCheck + ' to check') : null,
+    nGap ? chip('gap', nGap + (nGap === 1 ? ' required field without a source' : ' required fields without a source')) : null,
+    confirmed ? chip('ok', 'Confirmed') : null,
+    (a.languages || []).length > 1 && rows.some((m) => m.how && m.how.type === 'language') ? langPick(a) : null,
+    h('span', { class: 'grow' }),
+    h('button', { class: 'btn small', type: 'button', text: 'Map again', title: 'Fills in the mapping again from the sample record; your own changes stay', onclick: (e) => runForm('auto_map', { from: 'sample', keepEdits: true }, e.currentTarget, 'mapping') }),
+    h('button', { class: 'btn small', type: 'button', text: S.teamMapping ? 'Update the team\'s mapping' : 'Save as the team\'s mapping', title: 'Every time this route is chosen, this mapping is used', onclick: (e) => libraryPost('mapping', {}, e.currentTarget) }),
+    S.teamMapping ? h('button', { class: 'linkbtn', type: 'button', text: 'Remove the team\'s mapping', onclick: (e) => libraryPost('mapping/remove', {}, e.currentTarget) }) : null);
+  const table = h('div', { class: 'tablebox' }, h('table', { class: 'map mapedit' },
+    h('thead', null, h('tr', null, h('th', { text: 'Target field' }), h('th', { 'aria-label': 'filled from' }), h('th', { text: 'Source field' }), h('th', { text: 'How' }), h('th', { text: 'Result (example)' }), h('th', { text: 'Status' }), h('th', { 'aria-label': 'Leave out' }))),
+    h('tbody', null, rows.length ? rows.map((m) => mapRow(m, tf[m.target] || { path: m.target, type: m.type || 'text', options: ['copy'] }, a, lookupNames))
+      : h('tr', null, h('td', { colspan: '7', class: 'empty', text: 'No rows yet.' })))));
+  return h('section', { class: 'block' },
+    h('div', { class: 'maphead' }, h('div', null, head, h('p', { class: 'small muted', style: 'margin-top: 4px', text: (ORIGIN[a.origin] || '') + ' ' + (s.name || 'Source') + ' → ' + (t.name || 'target') + ', ' + entityLabel(S.route.entity).toLowerCase() + '.' }))),
+    suggestions(),
+    a.genericTarget ? h('p', { class: 'note', text: 'The library has no field list for ' + (t.name || 'this target') + ' ' + entityLabel(S.route.entity).toLowerCase() + ': these are the usual field names. Rename them to the target\'s own names.' }) : null,
+    a.sourceNote ? h('p', { class: 'note info', text: a.sourceNote }) : null,
+    formErr.mapping ? h('p', { class: 'err', text: formErr.mapping }) : null,
+    bar,
+    sourceSwitch(s),
+    S.route.useSample ? pasteBox() : null,
+    h('p', { class: 'small muted example-note', text: (S.route.useSample ? 'The grey values are from the record you pasted.' : (EXAMPLE[a.recordFrom] || EXAMPLE.example)) + ' Drag a source field onto a target field to change an arrow, or click one and then the other.' }),
+    arrowMapper(p, a, lookupNames),
+    decideBar(confirmed),
+    details('plan-table', 'docs', 'Conversions and results per field (' + rows.length + ' rows)', h('div', { class: 'block', style: 'margin-top: 10px' }, table,
+      (() => { const unused = (a.targetFields || []).filter((x) => !rows.some((m) => m.target === x.path)); return unused.length ? h('div', { class: 'row' }, h('select', { class: 'inp', style: 'max-width: 380px', 'aria-label': 'Add a target field', value: '', onchange: (e) => { if (e.target.value) mapChange({ target: e.target.value, add: true }); } },
+        h('option', { value: '', text: 'Add a target field (' + unused.length + ' more)' }), unused.map((x) => h('option', { value: x.path, text: x.path + (x.label ? '  ·  ' + x.label : '') })))) : null; })())),
+    S.route.useSample ? null : sampleEditor());
+}
+/** Where the records come from: the source's own API, or a record the developer pastes. */
+function sourceSwitch(s) {
+  const pasted = Boolean(S.route.useSample);
+  const b = (on, text, title, value) => h('button', { type: 'button', role: 'radio', class: 'segb' + (on ? ' on' : ''), 'aria-checked': on ? 'true' : 'false', title, text,
+    onclick: () => { if (!on) runForm('set_route', { useSample: value }); } });
+  return h('div', { class: 'row' }, h('span', { class: 'small', id: 'lab-from', text: 'The records come from' }),
+    h('div', { class: 'seg', role: 'radiogroup', 'aria-labelledby': 'lab-from' },
+      b(!pasted, 'Reading ' + (s.name || 'the source'), 'Read records with the source\'s own API: it needs a login for the source', false),
+      b(pasted, 'A record I paste', 'Send a record you paste: only the target needs a login', true)));
+}
+function pasteBox() {
+  const ta = h('textarea', { class: 'inp code', id: 'in-paste', rows: 10, spellcheck: 'false', value: S.route.sample, 'data-ph': 'no',
+    placeholder: 'Paste the record as JSON, for example {"sku": "A-100", "name": "Desk lamp", "price": "49.95"}' });
+  const map = (btn) => runForm('set_route', { sample: ta.value }, btn, 'mapping').then((x) => { if (x) runForm('auto_map', { from: 'sample', keepEdits: true }, btn, 'mapping'); });
+  return h('div', { class: 'pastebox' },
+    h('label', { for: 'in-paste', class: 'lab', text: 'The record to send (JSON): one record, or a list. NEO sends the first one that passes the test.' }),
+    ta,
+    h('div', { class: 'row' },
+      h('button', { class: 'btn small', type: 'button', text: 'Map from this record', onclick: (e) => map(e.currentTarget) }),
+      h('span', { class: 'small muted', text: 'The arrows follow the fields of your record. Remove passwords and personal data first.' })));
+}
+/** The request the target gets for the record, before anything is sent. */
+function previewBox() {
+  const p = S.preview;
+  if (!p) return null;
+  if (p.error) return h('p', { class: 'note', text: 'What will be sent: ' + p.error });
+  const key = 'plan-preview';
+  return h('details', { class: 'docs', open: (S.route.useSample || openSet.has(key)) || null, ontoggle: (e) => { if (e.target.open) openSet.add(key); else openSet.delete(key); } },
+    h('summary', { text: 'What will be sent: ' + p.method + ' ' + p.url }),
+    h('pre', { text: pretty(p.body), style: 'margin-top: 8px' }),
+    h('p', { class: 'small muted', text: (p.from === 'pasted' ? 'Built from the record you pasted' : p.from === 'sample' ? 'Built from your sample record' : 'Built from the library\'s example record') + (p.connected ? '.' : '; the address is completed when you connect the target.') + ' Lookups run when it is sent.' }));
+}
+function sampleEditor() {
+  const r = S.route, s = conn(r.source) || {};
+  const a = (S.plan && S.plan.auto) || {};
+  const ta = h('textarea', { class: 'inp code', id: 'in-sample', rows: 10, spellcheck: 'false', value: r.sample, 'data-ph': 'no' });
+  return details('plan-sample', 'docs', 'The record the mapping reads from: ' + (a.recordFrom === 'read' ? 'the record read from the source' : a.recordFrom === 'sample' ? 'your sample' : 'the library\'s example for ' + (s.name || 'the source')),
+    h('div', { class: 'block', style: 'margin-top: 10px' },
+      h('p', { class: 'small muted', text: 'Paste a real record from the source to map from its true field names, then click Map from this record. Remove passwords, keys and personal data first.' }),
+      ta,
+      h('div', { class: 'row' },
+        h('button', { class: 'btn', type: 'button', text: 'Map from this record', onclick: (e) => { const b = e.currentTarget; runForm('set_route', { sample: ta.value }, b, 'mapping').then((x) => { if (x) runForm('auto_map', { from: 'sample', keepEdits: true }, b, 'mapping'); }); } }),
+        h('button', { class: 'linkbtn', type: 'button', text: 'Back to the library\'s example', onclick: (e) => runForm('auto_map', { from: 'example', keepEdits: true }, e.currentTarget, 'mapping') }),
+        S.samples.length ? h('button', { class: 'linkbtn', type: 'button', text: 'Use the record read from the source', onclick: (e) => runForm('auto_map', { from: 'read', keepEdits: true }, e.currentTarget, 'mapping') }) : null)));
+}
+function answerSection() {
+  const p = S.plan;
+  if (!p || !sameRoute(p.route)) return null;
+  const answer = [p.summary, ''].concat(p.functional.map((f) => f.topic + ': ' + f.answer)).join('\n');
+  const tsv = [['Target field', 'Source field', 'How', 'Status', 'Required', 'Note']].concat(p.mapping.map((m) => [m.target, m.source, m.transform, (STATUS[m.status] || ['', m.status])[1], m.required ? 'yes' : '', m.note]))
+    .map((row) => row.map((c) => String(c == null ? '' : c).replace(/[\t\n]+/g, ' ')).join('\t')).join('\n');
+  const pl = platformOf(S.route.platform);
+  return h('section', { class: 'block' }, h('h2', null, h('span', { class: 'n', text: '3' }), 'The functional answer'),
+    h('div', { class: 'result' },
+      h('div', { class: 'result-top' }, h('p', { class: 'summary', text: p.summary }),
+        h('div', { class: 'actions' },
+          h('button', { class: 'btn small', type: 'button', text: 'Copy the answer', onclick: (e) => copy(answer, e.currentTarget) }),
+          h('button', { class: 'btn small', type: 'button', text: 'Copy the mapping as a table', onclick: (e) => copy(tsv, e.currentTarget) }))),
+      h('div', { class: 'qa' }, p.functional.map((f) => h('div', null, h('h3', { text: f.topic }), h('p', { text: f.answer })))),
+      h('div', { class: 'block' }, h('h3', { text: pl.id === 'any' ? 'Build steps' : 'Build steps in ' + pl.name }),
+        h('ol', { class: 'build' }, p.steps.map((x) => h('li', null, h('strong', { text: x.title }), h('span', { text: x.detail }))))),
+      h('div', { class: 'pair' },
+        h('div', { class: 'block' }, h('h3', { text: 'Must exist before the first run' }), p.prerequisites.length ? h('ul', { class: 'plain' }, p.prerequisites.map((x) => h('li', { text: x }))) : h('p', { class: 'empty', text: 'Nothing found.' })),
+        h('div', { class: 'block' }, h('h3', { text: 'Questions for the client' }), p.questions.length ? h('ul', { class: 'plain' }, p.questions.map((x) => h('li', { text: x }))) : h('p', { class: 'empty', text: 'No open questions.' })))));
+}
+function assistantSection() {
+  const r = S.route;
+  const req = h('textarea', { class: 'inp', id: 'in-req', rows: 5, value: r.requirement, 'data-ph': 'no', onchange: (e) => runForm('set_route', { requirement: e.target.value }) });
+  const platformSel = h('select', { class: 'inp', id: 'sel-platform', style: 'max-width: 340px', value: r.platform, onchange: (e) => runForm('set_route', { platform: e.target.value }) }, L.platforms.map((x) => h('option', { value: x.id, text: x.name })));
+  const groupName = { team: 'team', alumio: 'Alumio', project: 'project', added: 'added' };
+  const skills = h('div', { class: 'skills', role: 'group', 'aria-labelledby': 'lab-skills' }, L.skills.map((k) => {
+    const on = r.skills.includes(k.id);
+    return h('button', { type: 'button', class: 'skill', 'aria-pressed': on ? 'true' : 'false', title: k.text,
+      onclick: () => runForm('set_route', { skills: on ? r.skills.filter((x) => x !== k.id) : r.skills.concat(k.id) }) }, k.name, h('span', { class: 'grp', text: groupName[k.group] || '' }));
+  }));
+  const chat = S.mode === 'chat';
+  return details('plan-assistant', 'add', 'Optional: ask the assistant to improve the mapping (needs an API key, or Claude in Chrome)',
+    h('div', { class: 'block', style: 'margin-top: 14px' },
+      h('div', { class: 'brief' },
+        field('What the client wants', req, 'The assistant uses it for the functional answer.'),
+        h('div', { class: 'block' },
+          field('Integration platform', platformSel, 'The build steps are written for this platform.'),
+          h('div', { class: 'field' }, h('span', { class: 'lab', id: 'lab-skills', text: 'Skills to apply' }), skills,
+            h('span', { class: 'hint', text: 'Short pieces of team knowledge the assistant applies. Add your own on the Library tab.' })))),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', text: chat ? 'Ask the assistant to improve the mapping' : 'Copy the request for Claude in Chrome', disabled: busy || null, onclick: (e) => buildPlan(e.currentTarget) }),
+        h('span', { class: 'small muted', text: chat ? (busy ? 'The assistant is working.' : 'Takes up to a minute. It changes the rows above.') : 'Paste it in the Claude side panel on this page.' }))));
+}
+function buildPlan(btn) {
+  const text = 'Check the field mapping on the Plan tab and improve it with update_mapping, using the documentation of both systems, the requirement, the sample and the skills that are on. Explain what you changed in a few lines.';
+  if (S.mode === 'chat') { say(text); return; }
+  copy(text + ' Read window.poc.help() first.', btn);
+  alertIn('Copied the request. Paste it in the Claude side panel: Claude in Chrome works on this page.');
+}
+function applyTemplate(role, btn) {
+  const exists = role === 'both' ? (S.connectors.source || S.connectors.target) : S.connectors[role];
+  if (exists && !armedApply) {
+    armedApply = true; btn.textContent = 'Click again to replace the current setup';
+    setTimeout(() => { armedApply = false; if (btn.isConnected) refresh(); }, 4000);
+    return;
+  }
+  armedApply = false;
+  runForm('apply_template', { role }, btn, null, () => {
+    ['conn:source', 'conn:target', 'incoming', 'outgoing'].forEach((k) => { delete drafts[k]; });
+  });
+}
+/** Build the route steps from the mapping on the server and show them on the Route tab. */
+function mappingToRoute() {
+  runForm('build_route_from_plan', {}, null, null, (s) => { lastBuild = s.toolResult; delete drafts.route; }).then((s) => { if (s) setTab('route'); });
+}
+
+/* =====================================================================
+   Connections tab: HTTP API connections
+   ===================================================================== */
+const AUTH = {
+  none: { label: 'No authentication', fields: [] },
+  apiKeyHeader: { label: 'API key in a header', fields: [['header', 'Header name', 'text', 'apikey'], ['value', 'API key', 'secret']] },
+  apiKeyQuery: { label: 'API key in the query string', fields: [['param', 'Parameter name', 'text', 'api_key'], ['value', 'API key', 'secret']] },
+  bearer: { label: 'Bearer token', fields: [['token', 'Token', 'secret']] },
+  basic: { label: 'Basic authentication', fields: [['username', 'User name', 'either'], ['password', 'Password', 'secret']] },
+  oauthClientCredentials: { label: 'OAuth 2.0 client credentials', fields: [['tokenUrl', 'Token URL', 'text', '{baseUrl}/oauth/token'], ['clientId', 'Client id', 'either'], ['clientSecret', 'Client secret', 'secret'], ['scope', 'Scope', 'text'], ['audience', 'Audience', 'text'], ['credentialsIn', 'Send the client id and secret', 'select', [['body', 'In the body'], ['header', 'As a Basic header']]], ['bodyFormat', 'Token request body', 'select', [['form', 'Form (x-www-form-urlencoded)'], ['json', 'JSON']]]] },
+  oauthPassword: { label: 'OAuth 2.0 password', fields: [['tokenUrl', 'Token URL', 'text', '{baseUrl}/oauth/token'], ['clientId', 'Client id', 'either'], ['clientSecret', 'Client secret', 'secret'], ['username', 'User name', 'either'], ['password', 'Password', 'secret'], ['scope', 'Scope', 'text'], ['credentialsIn', 'Send the client id and secret', 'select', [['body', 'In the body'], ['header', 'As a Basic header']]], ['bodyFormat', 'Token request body', 'select', [['form', 'Form (x-www-form-urlencoded)'], ['json', 'JSON']]]] },
+  oauthRefreshToken: { label: 'OAuth 2.0 refresh token', fields: [['tokenUrl', 'Token URL', 'text', 'https://.../oauth2/token'], ['clientId', 'Client id', 'either'], ['clientSecret', 'Client secret', 'secret'], ['refreshToken', 'Refresh token', 'secret'], ['scope', 'Scope', 'text'], ['credentialsIn', 'Send the client id and secret', 'select', [['body', 'In the body'], ['header', 'As a Basic header']]], ['bodyFormat', 'Token request body', 'select', [['form', 'Form (x-www-form-urlencoded)'], ['json', 'JSON']]]] }
+};
+function connToDraft(c) {
+  return { name: c.name || '', description: c.description || '', libraryId: c.libraryId || '', baseUrl: c.baseUrl || '', auth: clone(c.auth || { type: 'none' }), headers: rowsOf(c.headers), minIntervalMs: c.minIntervalMs || 0, retries: c.retries == null ? 3 : c.retries, timeoutMs: c.timeoutMs || 30000 };
+}
+function connFromDraft(role, d) {
+  const spec = AUTH[d.auth.type] || AUTH.none;
+  const auth = { type: d.auth.type };
+  for (const f of spec.fields) { const v = d.auth[f[0]]; if (v !== undefined && v !== '' && v !== 'secret:' && v !== 'env:') auth[f[0]] = v; }
+  const lib = conn(d.libraryId);
+  return { role, name: d.name, description: d.description, libraryId: d.libraryId || undefined, system: lib ? lib.name : undefined, baseUrl: String(d.baseUrl || '').trim(), auth, headers: objOf(d.headers), minIntervalMs: Number(d.minIntervalMs) || 0, retries: Number(d.retries), timeoutMs: Number(d.timeoutMs) || 30000 };
+}
+const plainSet = new Set();   // "either" fields the developer switched to a plain value
+function secretField(key, d, obj, prop, label, either) {
+  const cur = obj[prop] == null ? '' : String(obj[prop]);
+  const isRef = /^(secret|env):/.test(cur);
+  const pk = key + ':' + prop;
+  const mode = either && (plainSet.has(pk) || (cur && !isRef)) ? 'plain' : 'secret';
+  const refName = isRef ? cur.split(':')[1] : '';
+  const fromEnv = cur.startsWith('env:');
+  const id = nid('sec');
+  const parts = [];
+  if (either) parts.push(h('div', { class: 'row' },
+    h('label', { class: 'check' }, h('input', { type: 'radio', name: id + '-m', checked: mode === 'secret' || null, onchange: () => { plainSet.delete(pk); obj[prop] = 'secret:'; touch(key, d); refresh(); } }), 'Secret'),
+    h('label', { class: 'check' }, h('input', { type: 'radio', name: id + '-m', checked: mode === 'plain' || null, onchange: () => { plainSet.add(pk); obj[prop] = ''; touch(key, d); refresh(); } }), 'Plain value (not secret)')));
+  if (either && mode === 'plain') {
+    parts.push(bindInput(key, d, obj, prop, { id, mono: true, noPh: true }));
+    return field(label, h('div', { class: 'secretbox' }, parts), null, { req: true });
+  }
+  const entered = refName && S.secretsEntered.includes(refName);
+  const nameInput = h('input', { class: 'inp mono', id, value: refName, placeholder: 'SECRET_NAME', autocomplete: 'off', spellcheck: 'false', 'data-ph': 'no', 'aria-label': label + ' secret name',
+    oninput: (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, ''); if (v !== e.target.value) e.target.value = v; obj[prop] = 'secret:' + v; touch(key, d); } });
+  const val = h('input', { class: 'inp', type: 'password', autocomplete: 'new-password', spellcheck: 'false', placeholder: 'Type or paste the value', 'data-ph': 'no', 'aria-label': label + ' value' });
+  const saveBtn = h('button', { class: 'btn small', type: 'button', text: entered ? 'Replace value' : 'Save value', onclick: (e) => {
+    const name = String(obj[prop] || '').replace(/^secret:/, '');
+    if (!/^[A-Z][A-Z0-9_]{1,63}$/.test(name)) { formErr[key] = 'Give the secret a name in capitals first, for example SHOP_TOKEN.'; refresh(); return; }
+    if (!val.value) return;
+    const v = val.value; val.value = '';
+    act('/api/secret', { name, value: v }, e.currentTarget);
+  } });
+  parts.push(h('div', { class: 'row' }, h('span', { class: 'small muted mono', text: fromEnv ? 'env:' : 'secret:' }), h('div', { class: 'grow' }, nameInput),
+    fromEnv ? chip('plain', 'From the environment') : refName ? (entered ? chip('ok', 'Entered') : chip('warn', 'Missing')) : null));
+  if (!fromEnv) parts.push(h('div', { class: 'row' }, h('div', { class: 'grow' }, val), saveBtn));
+  return field(label, h('div', { class: 'secretbox' }, parts), 'The value goes to the local server\'s memory only. It is never saved in the project, the exported flow or the chat.', { req: true });
+}
+function authFields(key, d) {
+  const a = d.data.auth;
+  const spec = AUTH[a.type] || AUTH.none;
+  return spec.fields.map(([prop, label, kind, ph]) => {
+    if (kind === 'secret') return secretField(key, d, a, prop, label, false);
+    if (kind === 'either') return secretField(key, d, a, prop, label, true);
+    if (kind === 'select') return field(label, bindSelect(key, d, a, prop, ph));
+    const input = bindInput(key, d, a, prop, { mono: true, placeholder: ph || '', id: nid('auth') });
+    return field(label, input, prop === 'tokenUrl' ? '{baseUrl} is replaced by the base URI.' : null, { req: prop === 'tokenUrl' || prop === 'header' || prop === 'param' });
+  });
+}
+function connStatus(role) {
+  const c = S.connectors[role], t = S.tests[role], miss = S.missingSecrets[role] || [];
+  if (!c) return chip('', 'Not set up');
+  if (miss.length) return chip('warn', 'Waiting for secrets');
+  if (t && ((t.status >= 200 && t.status < 300) || t.signedIn)) return chip('ok', 'Connected');
+  if (t) return chip('bad', 'Test failed');
+  return chip('', 'Not tested');
+}
+function connBox(role) {
+  const key = 'conn:' + role;
+  const saved = S.connectors[role];
+  const libId = role === 'source' ? S.route.source : S.route.target;
+  const title = role === 'source' ? 'Source' : 'Target';
+  if (!saved && !drafts[key]) {
+    const routeLib = conn(libId);
+    return h('div', { class: 'box' },
+      h('div', { class: 'box-head' }, h('div', { class: 'crumbs' }, h('span', { text: 'HTTP API connections' }), h('span', { class: 'sep', text: '›' }), h('span', { class: 'cur', text: title })), connStatus(role)),
+      h('p', { class: 'empty', text: 'No ' + role + ' connection yet. Set it up from the library template of ' + (routeLib ? routeLib.name : 'the route\'s system') + ', or start an empty one.' }),
+      h('div', { class: 'actions' },
+        routeLib ? h('button', { class: 'btn primary', type: 'button', text: 'Set up ' + routeLib.name + ' from the library', onclick: (e) => applyTemplate(role, e.currentTarget) }) : null,
+        h('button', { class: 'btn', type: 'button', text: 'Start an empty connection', onclick: () => { const d = { data: connToDraft({ libraryId: libId, baseUrl: 'https://', auth: { type: 'none' } }), base: null }; touch(key, d); refresh(); } })));
+  }
+  const d = draft(key, () => connToDraft(saved));
+  const v = d.data;
+  const lib = conn(v.libraryId) || conn(libId);
+  const routeLib = conn(libId);
+  const idName = nid('cn'), idBase = nid('cb'), idDesc = nid('cd'), idAuth = nid('ca');
+  const authSel = bindSelect(key, d, v.auth, 'type', Object.keys(AUTH).map((k) => [k, AUTH[k].label]), { id: idAuth, structural: true });
+  const libSel = h('select', { class: 'inp', value: v.libraryId || '', 'aria-label': 'System in the library', onchange: (e) => { v.libraryId = e.target.value; touch(key, d); refresh(); } },
+    h('option', { value: '', text: '(not in the library)' }), L.connectors.filter((c) => c.can.includes(role)).map((c) => h('option', { value: c.id, text: c.name })));
+  const test = testBox(role, lib);
+  const form = h('div', { class: 'cfg' },
+    h('div', { class: 'cfg-tabs' }, h('span', { class: 'on', text: 'Edit' })),
+    h('div', { class: 'cfg-body' },
+      staleNote(key),
+      h('div', { class: 'grid2' },
+        field('Name', bindInput(key, d, v, 'name', { id: idName, placeholder: 'For example CompanoConnect' }), 'Requests refer to the connection by this name.', { req: true }),
+        field('System', libSel, 'Which connector library entry documents this API.')),
+      field('Description', bindInput(key, d, v, 'description', { id: idDesc, multiline: true, rows: 2 })),
+      h('h3', { class: 'settings', text: 'Settings' }),
+      field('Base URI', bindInput(key, d, v, 'baseUrl', { id: idBase, mono: true, placeholder: 'https://api.example.com/v1' }), 'A request URI starting with / is added to it. Replace every {fill-in}.', { req: true }),
+      field('Authentication', authSel, null, { req: true }),
+      h('div', { class: 'grid2' }, authFields(key, d)),
+      field('Request headers (plugins)', kvEditor(key, d, v.headers, { kph: 'Header', vph: 'Value (secret:NAME for keys)', addText: 'Add a header' }), 'Sent on every call, for example Content-Type: application/json. A header that holds a key must use secret:NAME.'),
+      details('conn-adv-' + role, 'docs', 'Advanced: pacing, retries, timeout', h('div', { class: 'grid3', style: 'margin-top: 10px' },
+        field('Minimum time between calls (ms)', bindInput(key, d, v, 'minIntervalMs', { type: 'number', id: nid('mi') }), 'Calls on one connection always run one at a time.'),
+        field('Retries', bindInput(key, d, v, 'retries', { type: 'number', id: nid('re') }), 'On 429, 502, 503, 504 and network errors.'),
+        field('Timeout (ms)', bindInput(key, d, v, 'timeoutMs', { type: 'number', id: nid('to') })))),
+      formBar(key, (btn) => {
+        let input;
+        try { input = connFromDraft(role, v); } catch (e) { formErr[key] = e.message; refresh(); return; }
+        runForm('set_connector', input, btn, key, () => { delete drafts[key]; });
+      })));
+  return h('section', { class: 'block' },
+    h('div', { class: 'box-head' }, h('div', { class: 'crumbs' }, h('span', { text: 'HTTP API connections' }), h('span', { class: 'sep', text: '›' }), h('span', { class: 'cur', text: v.name || title })),
+      h('div', { class: 'row' }, chip('plain', title), connStatus(role),
+        routeLib ? h('button', { class: 'btn small', type: 'button', text: 'Reset from the library', title: 'Replace this connection with the library template of ' + routeLib.name + ' (the route\'s ' + role + ')', onclick: (e) => applyTemplate(role, e.currentTarget) }) : null)),
+    h('div', { class: 'with-aside' }, h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, form, test), docsAside(lib)));
+}
+function testBox(role, lib) {
+  const key = 'test:' + role;
+  const t = S.tests[role];
+  const preset = (lib && lib.setup && lib.setup.test) || { method: 'GET', path: '/' };
+  const st = testResults['in:' + role] || (testResults['in:' + role] = { method: (t && t.method) || preset.method, path: (t && t.path) || preset.path, query: rowsOf((t && t.query) || preset.query), body: bodyText(preset.body) });
+  const d = { data: st };
+  const methodSel = h('select', { class: 'inp', 'aria-label': 'Test method', value: st.method, onchange: (e) => { st.method = e.target.value; refresh(); } }, [['GET', 'GET'], ['POST', 'POST (GraphQL query or search only)']].map((o) => h('option', { value: o[0], text: o[1] })));
+  const path = h('input', { class: 'inp mono', value: st.path, 'aria-label': 'Test path', 'data-ph': 'no', oninput: (e) => { st.path = e.target.value; } });
+  const body = h('textarea', { class: 'inp code', rows: 3, value: st.body, 'aria-label': 'Test body', 'data-ph': 'no', oninput: (e) => { st.body = e.target.value; } });
+  const res = testResults[role];
+  return h('div', { class: 'box' },
+    h('div', { class: 'box-head' }, h('h3', { text: 'Test the connection' }),
+      t ? h('span', { class: 'mono small', text: (t.method || 'GET') + ' ' + (t.path || '/') + ' → ' + (t.status || 'no answer') }) : h('span', { class: 'small muted', text: 'Not tested yet' })),
+    h('div', { class: 'inline-pick' }, h('div', { class: 'row' }, h('div', { style: 'width: 120px' }, methodSel), h('div', { class: 'grow' }, path)),
+      h('button', { class: 'btn primary', type: 'button', text: 'Test', disabled: !S.connectors[role] || null, onclick: (e) => {
+        let b;
+        try { b = st.method === 'POST' ? parseBody(st.body, 'The test body') : undefined; } catch (err) { alertIn(err.message); return; }
+        runForm('test_connection', { role, method: st.method, path: st.path, query: objOf(st.query), body: b }, e.currentTarget, null, (s) => { testResults[role] = s.toolResult; });
+      } })),
+    details('test-q-' + role, 'docs', 'Query parameters' + (st.query.length ? ' (' + st.query.length + ')' : ''), h('div', { style: 'margin-top:8px' }, kvEditor(key, d, st.query, { addText: 'Add a parameter' }))),
+    st.method === 'POST' ? field('Body (JSON)', body) : null,
+    drafts['conn:' + role] ? h('p', { class: 'small muted', text: 'The test uses the saved connection. Save your changes first.' }) : null,
+    t && t.error ? h('p', { class: 'err', text: t.error }) : null,
+    res && res.body ? details('test-res-' + role, 'docs', 'Answer' + (res.topLevelKeys ? ': ' + res.topLevelKeys.slice(0, 8).join(', ') : ''), h('pre', { text: res.body })) : null);
+}
+function docsAside(lib) {
+  if (!lib) return h('div', { class: 'aside' }, h('div', { class: 'box' }, h('h3', { text: 'API documentation' }), h('p', { class: 'empty', text: 'Pick the system to see its documentation from the library.' })));
+  const s = lib.setup || {};
+  return h('div', { class: 'aside docs-aside' }, h('div', { class: 'box' },
+    h('div', { class: 'box-head' }, h('h3', { text: 'API documentation: ' + lib.name }), lib.builtin ? chip('plain', lib.demo ? 'Local demo' : 'Built in') : chip('plain', 'Added by the team')),
+    lib.source ? h('p', { class: 'small muted' }, docLink(lib), lib.checked ? ', checked ' + lib.checked : '') : null,
+    h('pre', { text: lib.docs || 'No documentation added.' }),
+    s.notes ? h('p', { class: 'note info small', text: s.notes }) : null));
+}
+function renderConnections() {
+  return [h('div', { class: 'page' },
+    h('div', { class: 'page-head' }, h('div', null, h('h2', { text: 'Connections' }),
+      h('p', { class: 'lede', text: 'One HTTP API connection (HTTP client) per system: the base URI, how to sign in and the headers. Requests in the incoming, the lookups and the outgoing refer to it by name. The API documentation of the system stays next to the form.' }))),
+    connBox('source'), connBox('target'))];
+}
+
+/* =====================================================================
+   Transformer chain editor (input transformers and the route)
+   ===================================================================== */
+const BLOCKS = {
+  setValues: { name: 'Set values', kind: 'Value setter', help: 'Writes values at a path. Dotted paths write nested fields, for example Payload.name. A value can hold &{placeholders}; tick JSON for true, numbers, lists and objects.' },
+  mergeLookup: { name: 'Merge transformer output', kind: 'Execute HTTP request (lookup)', help: 'Calls an API (reading only) and keeps the answer under its own name, so it can never overwrite the record.' },
+  filter: { name: 'Condition on field value', kind: 'Filter', help: 'When the JMESPath condition is false the record is dropped, skipped (reported) or failed.' },
+  when: { name: 'Apply transformer conditionally', kind: 'Condition', help: 'Runs the steps inside only when the condition holds.' },
+  forEach: { name: 'For each item', kind: 'Node transformer', help: 'Runs the steps inside on every item of a list in the record. Paths inside are relative to the item.' },
+  getBranches: { name: 'Get branches from a path', kind: 'Brancher', help: 'Splits the record into one record per item (Items.*), or keeps only one part (Payload).' },
+  script: { name: 'Script', kind: 'JavaScript', help: 'JavaScript with the record (or the source) as data. Return the new record, or a value stored at the destination. Time limit 1 s.' },
+  send: { name: 'Execute HTTP request', kind: 'Send', help: 'Sends a request. In a dry run and in the tester nothing is sent.' }
+};
+function newStep(type) {
+  switch (type) {
+    case 'setValues': return { type, label: 'Set values', _rows: [{ k: 'Payload.', v: '', json: false }] };
+    case 'mergeLookup': return { type, label: 'Look up', connector: 'source', request: { method: 'GET', path: '', _query: [], _body: '' }, as: 'lookup' };
+    case 'filter': return { type, label: 'Condition', condition: '', onFalse: 'skip', message: '' };
+    case 'when': return { type, label: 'When', condition: '', transformers: [] };
+    case 'forEach': return { type, label: 'For each item', path: 'Items', transformers: [] };
+    case 'getBranches': return { type, label: 'Get branches', path: 'Items.*' };
+    case 'script': return { type, label: 'Script', code: 'return data;' };
+    default: return { type };
+  }
+}
+function chainToDraft(steps) {
+  return (steps || []).map((s0) => {
+    const s = clone(s0);
+    if (s.type === 'setValues') { s._rows = Object.entries(s.values || {}).map(([k, v]) => ({ k, v: typeof v === 'string' ? v : JSON.stringify(v), json: typeof v !== 'string' })); delete s.values; }
+    if (s.request) { s.request._query = rowsOf(s.request.query); s.request._body = bodyText(s.request.body); delete s.request.query; delete s.request.body; }
+    if (Array.isArray(s.transformers)) s.transformers = chainToDraft(s.transformers);
+    return s;
+  });
+}
+function chainFromDraft(steps, where) {
+  where = where || 'Step';
+  return (steps || []).map((s0, i) => {
+    const at = where + ' ' + (i + 1) + ' (' + (s0.label || s0.type) + ')';
+    const s = clone(s0);
+    if (s.type === 'setValues') {
+      s.values = {};
+      for (const r of s._rows || []) {
+        const k = String(r.k || '').trim();
+        if (!k) continue;
+        if (r.json) { try { s.values[k] = JSON.parse(r.v); } catch (e) { throw new Error(at + ': the value of ' + k + ' is not valid JSON.'); } }
+        else s.values[k] = r.v;
+      }
+      delete s._rows;
+    }
+    if (s.request) {
+      const q = objOf(s.request._query);
+      if (Object.keys(q).length) s.request.query = q;
+      const b = parseBody(s.request._body, at + ': the request body');
+      if (b !== undefined) s.request.body = b;
+      delete s.request._query; delete s.request._body;
+    }
+    for (const k of ['pick', 'message', 'source', 'destination', 'onError', 'onFalse', 'label', 'as']) if (s[k] === '') delete s[k];
+    if (s.enabled === true) delete s.enabled;
+    if (Array.isArray(s.transformers)) s.transformers = chainFromDraft(s.transformers, at + ' > step');
+    return s;
+  });
+}
+function chainEditor(key, d, steps, path) {
+  const wrap = h('div', { class: 'chain' });
+  steps.forEach((s, i) => wrap.append(stepCard(key, d, steps, i, path)));
+  const pick = h('select', { class: 'inp', 'aria-label': 'Transformer to add', style: 'max-width: 340px' },
+    Object.keys(BLOCKS).filter((t) => t !== 'send').map((t) => h('option', { value: t, text: BLOCKS[t].name + '  (' + BLOCKS[t].kind + ')' })));
+  wrap.append(h('div', { class: 'row' }, pick, h('button', { class: 'btn small', type: 'button', text: 'Add transformer', onclick: () => {
+    steps.push(newStep(pick.value)); touch(key, d); openSet.add(path + '/' + (steps.length - 1)); refresh();
+  } })));
+  return wrap;
+}
+function stepCard(key, d, steps, i, path) {
+  const s = steps[i];
+  const b = BLOCKS[s.type] || { name: s.type, kind: 'Unknown', help: '' };
+  const okey = path + '/' + i;
+  const stop = (fn) => (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
+  const move = (to) => { const [x] = steps.splice(i, 1); steps.splice(to, 0, x); openSet.delete(okey); touch(key, d); refresh(); };
+  const summary = h('summary', null,
+    h('span', { class: 'num', text: String(i + 1) }),
+    h('span', { class: 'title', text: s.label || b.name }),
+    chip('plain', b.name), s.enabled === false ? chip('warn', 'Off') : null,
+    h('button', { class: 'btn icon', type: 'button', title: 'Move up', 'aria-label': 'Move step ' + (i + 1) + ' up', text: '↑', disabled: i === 0 || null, onclick: stop(() => move(i - 1)) }),
+    h('button', { class: 'btn icon', type: 'button', title: 'Move down', 'aria-label': 'Move step ' + (i + 1) + ' down', text: '↓', disabled: i === steps.length - 1 || null, onclick: stop(() => move(i + 1)) }),
+    h('button', { class: 'btn icon', type: 'button', title: 'Remove', 'aria-label': 'Remove step ' + (i + 1), text: '✕', onclick: stop(() => { steps.splice(i, 1); openSet.delete(okey); touch(key, d); refresh(); }) }));
+  const body = h('div', { class: 'step-body' },
+    h('p', { class: 'small muted', text: b.kind + '. ' + b.help }),
+    h('div', { class: 'grid2' },
+      field('Label', bindInput(key, d, s, 'label', { id: nid('lb'), noPh: true })),
+      h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Enabled' }),
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.enabled !== false || null, onchange: (e) => { s.enabled = e.target.checked; touch(key, d); refresh(); } }), 'Run this step'))),
+    stepFields(key, d, s, okey));
+  return h('details', { class: 'step-card' + (s.enabled === false ? ' off' : ''), open: openSet.has(okey) || null, ontoggle: (e) => { if (e.target.open) openSet.add(okey); else openSet.delete(okey); } }, summary, body);
+}
+function connPick(key, d, s) {
+  return bindSelect(key, d, s, 'connector', [['source', connName('source') + ' (source)'], ['target', connName('target') + ' (target)']], { label: 'HTTP API connection' });
+}
+function requestFields(key, d, s, opts) {
+  const r = s.request = s.request || { method: 'GET', path: '' };
+  r._query = r._query || []; if (r._body === undefined) r._body = '';
+  return [
+    h('div', { class: 'grid2' },
+      field('HTTP API connection', connPick(key, d, s)),
+      field('Request method', bindSelect(key, d, r, 'method', opts.methods.map((m) => [m, m]), { structural: true }))),
+    field('Request URI', bindInput(key, d, r, 'path', { mono: true, id: nid('uri'), placeholder: '/path/&{Code.Value}' }), 'Added to the base URI. &{...} reads from the record.', { req: true }),
+    field('Query parameters', kvEditor(key, d, r._query, { addText: 'Add a parameter', vph: 'value or &{path}' })),
+    r.method !== 'GET' ? field('Request parameters (body)', bindInput(key, d, r, '_body', { multiline: true, code: true, rows: 4, id: nid('bd') }), opts.bodyHint) : null
+  ];
+}
+function stepFields(key, d, s, okey) {
+  switch (s.type) {
+    case 'setValues':
+      s._rows = s._rows || [];
+      return field('Values', kvEditor(key, d, s._rows, { json: true, kph: 'Target path, e.g. Payload.name', vph: '&{Code.Value} or a fixed value', klabel: 'Target path', vlabel: 'Value', addText: 'Add a value', kdefault: 'Payload.' }));
+    case 'mergeLookup':
+      return h('div', { class: 'subpanel' }, requestFields(key, d, s, { methods: ['GET', 'POST'], bodyHint: 'Only for a GraphQL query or a search call.' }),
+        h('div', { class: 'grid3' },
+          field('Merge the answer under', bindInput(key, d, s, 'as', { mono: true, id: nid('as'), noPh: true }), 'The template name, like { "product": "&{@}" } in Alumio.', { req: true }),
+          field('Pick (JMESPath, optional)', bindInput(key, d, s, 'pick', { mono: true, id: nid('pk'), noPh: true }), 'Keep only part of the answer, e.g. Products[0].'),
+          field('When the call fails', bindSelect(key, d, s, 'onError', [['', 'Fail the record'], ['empty', 'Keep an empty answer']]))));
+    case 'filter':
+      return h('div', { class: 'grid2' },
+        field('Condition (JMESPath)', bindInput(key, d, s, 'condition', { mono: true, id: nid('cd'), placeholder: 'product.Products[0]' }), 'True when the path has a value, or for example ItemSetCode.Value == \'NDK\'.', { req: true, span: true }),
+        field('When false', bindSelect(key, d, s, 'onFalse', [['', 'Drop quietly (filtered)'], ['skip', 'Skip and report'], ['fail', 'Fail the record']])),
+        field('Message', bindInput(key, d, s, 'message', { id: nid('ms'), noPh: true })));
+    case 'when':
+      s.transformers = s.transformers || [];
+      return h('div', { class: 'subpanel' },
+        field('Condition (JMESPath)', bindInput(key, d, s, 'condition', { mono: true, id: nid('cd') }), null, { req: true }),
+        h('div', { class: 'nested' }, h('span', { class: 'small muted', text: 'Steps that run when the condition holds:' }), chainEditor(key, d, s.transformers, okey)));
+    case 'forEach':
+      s.transformers = s.transformers || [];
+      return h('div', { class: 'subpanel' },
+        h('div', { class: 'grid2' },
+          field('Path to the list', bindInput(key, d, s, 'path', { mono: true, id: nid('pa'), noPh: true }), 'For example Items or Products.', { req: true }),
+          h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Missing list' }), h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.allowMissing || null, onchange: (e) => { s.allowMissing = e.target.checked; touch(key, d); } }), 'Leave the record as it is when the list is missing'))),
+        h('div', { class: 'nested' }, h('span', { class: 'small muted', text: 'Steps that run on every item:' }), chainEditor(key, d, s.transformers, okey)));
+    case 'getBranches':
+      return field('Path', bindInput(key, d, s, 'path', { mono: true, id: nid('pa'), noPh: true }), 'Items.* gives one record per item; Payload keeps only that part.', { req: true });
+    case 'script':
+      return h('div', { class: 'subpanel' },
+        field('Code (JavaScript)', bindInput(key, d, s, 'code', { multiline: true, code: true, rows: 6, id: nid('co') }), 'The record (or the source) is in data. Return the new record, or the value for the destination.', { req: true }),
+        h('div', { class: 'grid2' },
+          field('Source (optional)', bindInput(key, d, s, 'source', { mono: true, id: nid('so') }), 'A placeholder such as &{product.Products[0].ShortDescription.Value}.'),
+          field('Destination (optional)', bindInput(key, d, s, 'destination', { mono: true, id: nid('de'), noPh: true }), 'Where the result goes, e.g. Payload.translations.')));
+    case 'send':
+      return h('div', { class: 'subpanel' }, requestFields(key, d, s, { methods: ['POST', 'PUT', 'PATCH'], bodyHint: '&{Payload} sends the payload.' }));
+    default:
+      return h('pre', { text: JSON.stringify(s, null, 2) });
+  }
+}
+const jsonText = {};   // JSON typed in an "Edit as JSON" box, kept across redraws until applied
+function jsonEditor(key, d, getChain, setChain) {
+  let text = jsonText[key];
+  if (text === undefined) { try { text = JSON.stringify(chainFromDraft(getChain()), null, 2); } catch (e) { text = '/* ' + e.message + ' */'; } }
+  const ta = h('textarea', { class: 'inp code', rows: 14, value: text, 'aria-label': 'Transformers as JSON', 'data-ph': 'no', spellcheck: 'false', oninput: (e) => { jsonText[key] = e.target.value; } });
+  return details(key + '-json', 'docs', 'Edit as JSON (the engine\'s flow format)', h('div', { class: 'subpanel', style: 'margin-top:8px' }, ta,
+    h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', text: 'Apply the JSON', onclick: () => {
+      try {
+        const v = JSON.parse(ta.value);
+        if (!Array.isArray(v)) throw new Error('Write a JSON list of transformer steps.');
+        setChain(chainToDraft(v)); delete jsonText[key]; touch(key, d); formErr[key] = null; refresh();
+      } catch (e) { formErr[key] = 'JSON: ' + e.message; refresh(); }
+    } }), h('span', { class: 'small muted', text: 'Same format as the exported flow and the set_transformers tool.' }))));
+}
+
+/* =====================================================================
+   Incoming tab: HTTP Subscriber
+   ===================================================================== */
+const PAGING = {
+  none: { label: 'No paging (one call)', fields: [] },
+  page: { label: 'Page number', fields: [['param', 'Page parameter', 'page'], ['start', 'First page', '1', 'number'], ['sizeParam', 'Page size parameter', 'per_page'], ['size', 'Page size', '100', 'number'], ['totalPagesPath', 'Total pages in the answer (JMESPath)', 'meta.pagination.total_pages'], ['totalPagesHeader', 'Total pages header', 'X-WP-TotalPages'], ['totalCountPath', 'Record count in the answer (JMESPath)', 'total_count'], ['in', 'Where the numbers go', '', 'select', [['', 'Query string'], ['body', 'JSON body']]]] },
+  offset: { label: 'Offset', fields: [['param', 'Offset parameter', 'offset'], ['sizeParam', 'Page size parameter', 'limit'], ['size', 'Page size', '100', 'number'], ['in', 'Where the numbers go', '', 'select', [['', 'Query string'], ['body', 'JSON body']]]] },
+  cursor: { label: 'Cursor', fields: [['param', 'Cursor parameter', 'cursor'], ['cursorPath', 'Cursor in the answer (JMESPath)', 'meta.cursor'], ['hasMorePath', 'More pages flag (JMESPath)', 'meta.hasNext'], ['in', 'Where the cursor goes', '', 'select', [['', 'Query string'], ['body', 'JSON body']]], ['bodyPath', 'Body path for the cursor', 'variables.after']] },
+  nextLink: { label: 'Next-page link in the answer', fields: [['path', 'Link in the answer (JMESPath)', '"@odata.nextLink"']] },
+  linkHeader: { label: 'Link header (rel="next")', fields: [] }
+};
+function incomingToDraft(inc) {
+  inc = inc || {};
+  const r = inc.request || { method: 'GET', path: '' };
+  return { name: inc.name || '', description: inc.description || '', request: { method: r.method || 'GET', path: r.path || '', _query: rowsOf(r.query), _body: bodyText(r.body) },
+    itemsPath: inc.itemsPath || '', recordId: inc.recordId || '', paging: clone(inc.paging || { type: 'none' }), maxPages: inc.maxPages || 100, transformers: chainToDraft(inc.transformers || []) };
+}
+function incomingFromDraft(v) {
+  const spec = PAGING[v.paging.type] || PAGING.none;
+  const paging = { type: v.paging.type };
+  for (const f of spec.fields) { const x = v.paging[f[0]]; if (x !== undefined && x !== '') paging[f[0]] = f[3] === 'number' ? Number(x) : x; }
+  const request = { method: v.request.method, path: String(v.request.path || '').trim(), query: objOf(v.request._query) };
+  if (v.request.method !== 'GET') request.body = parseBody(v.request._body, 'The request parameters');
+  return { name: v.name, description: v.description, request, paging, itemsPath: v.itemsPath || undefined, recordId: v.recordId || undefined, maxPages: Number(v.maxPages) || 100, transformers: chainFromDraft(v.transformers, 'Input transformer') };
+}
+function renderIncoming() {
+  const key = 'incoming';
+  const head = (name) => h('div', { class: 'page-head' }, h('div', { class: 'crumbs' }, h('span', { text: 'Incoming configurations' }), h('span', { class: 'sep', text: '›' }), h('span', { class: 'cur', text: name || 'New' })),
+    h('div', { class: 'row' }, S.samples.length ? chip('ok', S.samples.length + ' sample record' + (S.samples.length === 1 ? '' : 's') + ' read') : chip('', 'No sample yet')));
+  if (!S.incoming && !drafts[key]) {
+    const lib = conn(S.route.source);
+    return [h('div', { class: 'page' }, head(''),
+      h('div', { class: 'box' }, h('p', { class: 'empty', text: 'No incoming configuration yet. It reads the records from ' + (lib ? lib.name : 'the source') + ' page by page and turns each one into a task.' }),
+        h('div', { class: 'actions' },
+          lib && lib.setup && lib.setup.incoming ? h('button', { class: 'btn primary', type: 'button', text: 'Set up from the ' + lib.name + ' template', onclick: (e) => applyTemplate('source', e.currentTarget) }) : null,
+          h('button', { class: 'btn', type: 'button', text: 'Start an empty configuration', onclick: () => { const d = { data: incomingToDraft({ name: 'Source-fetch', request: { method: 'GET', path: '/' } }), base: null }; touch(key, d); refresh(); } }))))];
+  }
+  const d = draft(key, () => incomingToDraft(S.incoming));
+  const v = d.data;
+  const lib = conn((S.connectors.source && S.connectors.source.libraryId) || S.route.source);
+  const tabs = [['general', 'General', true], ['input', 'Input transformer' + (v.transformers.length ? ' (' + v.transformers.length + ')' : '')], ['advanced', 'Advanced']];
+  const connSel = h('select', { class: 'inp', disabled: true, 'aria-label': 'HTTP API connection' }, h('option', { text: S.connectors.source ? S.connectors.source.name : '(set up the source connection first)' }));
+  let body;
+  if (sub.incoming === 'general') {
+    body = [
+      field('HTTP API connection', h('div', { class: 'inline-pick' }, connSel, h('button', { class: 'btn small', type: 'button', text: 'Edit', title: 'Open the connection', onclick: () => setTab('connections') })), null, { req: true }),
+      field('Request method', bindSelect(key, d, v.request, 'method', [['GET', 'GET'], ['POST', 'POST (GraphQL query or search only)']], { structural: true })),
+      field('Request URI', bindInput(key, d, v.request, 'path', { mono: true, id: nid('ru'), noPh: true, placeholder: '/api/feed/v2/{layoutName}/50' }), 'Added to the base URI of the connection. Replace every {fill-in}.', { req: true }),
+      field('Query parameters', kvEditor(key, d, v.request._query, { addText: 'Add a parameter', vph: 'value' }), 'For example filter = ItemSetCode=NDK.'),
+      v.request.method !== 'GET' ? field('Request parameters (body)', bindInput(key, d, v.request, '_body', { multiline: true, code: true, rows: 5, id: nid('rb'), noPh: true }), 'JSON: the GraphQL query and variables, or the search criteria.') : null,
+      h('div', { class: 'grid3' },
+        field('Response parser', h('select', { class: 'inp', disabled: true, 'aria-label': 'Response parser' }, h('option', { text: 'JSON' }))),
+        field('Pattern to items', bindInput(key, d, v, 'itemsPath', { mono: true, id: nid('ip'), noPh: true, placeholder: 'Items' }), 'JMESPath to the list: one task per item. @ for a bare list.'),
+        field('Record id', bindInput(key, d, v, 'recordId', { mono: true, id: nid('ri'), noPh: true, placeholder: 'Code.Value' }), 'Shown in run reports.'))
+    ];
+  } else if (sub.incoming === 'input') {
+    body = [h('p', { class: 'small muted', text: 'Runs on every record before the route, like Alumio\'s transformers before New tasks. A record that a filter drops here never becomes a task.' }),
+      chainEditor(key, d, v.transformers, 'incoming'),
+      jsonEditor(key, d, () => v.transformers, (x) => { v.transformers = x; })];
+  } else {
+    const spec = PAGING[v.paging.type] || PAGING.none;
+    body = [
+      field('Paging', bindSelect(key, d, v.paging, 'type', Object.keys(PAGING).map((k) => [k, PAGING[k].label]), { structural: true }), 'How the next page is fetched. The run report always says when paging stopped early.'),
+      h('div', { class: 'grid2' }, spec.fields.map(([prop, label, ph, kind, opts]) => kind === 'select'
+        ? field(label, bindSelect(key, d, v.paging, prop, opts))
+        : field(label, bindInput(key, d, v.paging, prop, { mono: true, type: kind === 'number' ? 'number' : 'text', placeholder: ph, id: nid('pg'), noPh: true })))),
+      field('Maximum pages per run', bindInput(key, d, v, 'maxPages', { type: 'number', id: nid('mp') }), 'A safety limit for test runs.')
+    ];
+  }
+  const save = (btn) => {
+    let input;
+    try { input = incomingFromDraft(v); } catch (e) { formErr[key] = e.message; refresh(); return; }
+    runForm('set_incoming', input, btn, key, () => { delete drafts[key]; });
+  };
+  const readBtn = h('button', { class: 'btn', type: 'button', text: 'Read sample', disabled: !S.incoming || null, title: 'Reads the first page with the saved configuration', onclick: (e) => runForm('fetch_sample', { count: 5 }, e.currentTarget, null, () => { sampleIdx = 0; }) });
+  const cfg = h('div', { class: 'cfg' },
+    h('div', { class: 'cfg-tabs' }, h('span', { class: 'on', text: 'Edit' })),
+    h('div', { class: 'cfg-body' },
+      staleNote(key),
+      h('div', { class: 'grid2' },
+        field('Name', bindInput(key, d, v, 'name', { id: nid('in'), noPh: true }), null, { req: true }),
+        field('Description', bindInput(key, d, v, 'description', { id: nid('id'), noPh: true }))),
+      h('h3', { class: 'settings', text: 'Settings' }),
+      field('Source', h('select', { class: 'inp', disabled: true, 'aria-label': 'Subscriber' }, h('option', { text: 'Execute HTTP request (HTTP Subscriber)' })), 'Receives data from an (external) source to start processing.', { req: true }),
+      h('div', { class: 'subtabs', role: 'tablist' }, tabs.map(([id, label, req]) => h('button', { type: 'button', role: 'tab', 'aria-selected': sub.incoming === id ? 'true' : 'false', onclick: () => { sub.incoming = id; refresh(); } }, label, req ? h('span', { style: 'color: var(--gap)', text: ' *' }) : null))),
+      h('div', { class: 'subpanel' }, body),
+      formBar(key, save, readBtn)));
+  return [h('div', { class: 'page' }, head(v.name),
+    h('div', { class: 'with-aside' }, h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, cfg, sampleBox()), docsAside(lib)))];
+}
+function sampleBox() {
+  if (!S.samples.length) return h('div', { class: 'box' }, h('h3', { text: 'Sample records' }), h('p', { class: 'empty', text: 'Save the configuration, then Read sample to see the real fields. Map from these paths, never from guesses.' }));
+  sampleIdx = Math.min(sampleIdx, S.samples.length - 1);
+  const rec = S.samples[sampleIdx];
+  return h('div', { class: 'box' },
+    h('div', { class: 'box-head' }, h('h3', { text: 'Sample records (Entity Data)' }),
+      h('div', { class: 'row' }, S.samples.map((_, i) => h('button', { class: 'btn small', type: 'button', 'aria-pressed': i === sampleIdx ? 'true' : 'false', style: i === sampleIdx ? 'border-color: var(--accent); color: var(--accent)' : null, text: '#' + (i + 1), onclick: () => { sampleIdx = i; refresh(); } })))),
+    h('pre', { text: pretty(rec) }),
+    details('sample-fields', 'docs', 'Field paths (' + fieldPaths(rec).length + ')', h('div', { class: 'fields', style: 'margin-top:8px' }, fieldButtons(fieldPaths(rec)))));
+}
+
+/* =====================================================================
+   Route tab
+   ===================================================================== */
+function fieldButtons(paths) {
+  return paths.map((p) => h('button', { type: 'button', title: 'Insert &{' + p.path + '} into the last field you clicked', onclick: () => insertPlaceholder(p.path) }, p.path, ' ', h('span', { class: 'ex', text: String(p.ex).slice(0, 40) })));
+}
+function insertPlaceholder(path) {
+  const ph = '&{' + path + '}';
+  const el = lastField;
+  if (el && el.isConnected) {
+    const s = el.selectionStart == null ? el.value.length : el.selectionStart, e = el.selectionEnd == null ? s : el.selectionEnd;
+    el.value = el.value.slice(0, s) + ph + el.value.slice(e);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.focus(); el.setSelectionRange(s + ph.length, s + ph.length);
+  } else { copy(ph); alertIn('Copied ' + ph + '. Click a field in a step first to insert it there.'); }
+}
+function setValuesKeys(steps, out) {
+  out = out || [];
+  for (const s of steps || []) {
+    if (s.type === 'setValues') (s._rows || Object.keys(s.values || {}).map((k) => ({ k }))).forEach((r) => { if (r.k) out.push(String(r.k).trim()); });
+    if (s.transformers) setValuesKeys(s.transformers, out);
+  }
+  return out;
+}
+function requiredBox(steps) {
+  const req = S.required || { fields: [] };
+  if (!req.fields.length) return h('div', { class: 'box' }, h('h3', { text: 'Required target fields' }), h('p', { class: 'empty', text: 'The library has no required-field list for ' + (req.system || 'this target') + '. Check its documentation.' }));
+  const keys = setValuesKeys(steps).map((k) => k.replace(/^Payload\./, ''));
+  const out = tester && tester.outputs && tester.outputs[0] && tester.outputs[0].Payload;
+  const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
+  return h('div', { class: 'box' }, h('h3', { text: 'Required by ' + (req.system || 'the target') }),
+    h('ul', { class: 'plain', style: 'list-style:none;padding:0' }, req.fields.map((f) => {
+      const set = keys.some((k) => k === f || f.startsWith(k + '.'));
+      const val = out ? get(out, f) : undefined;
+      const st = out ? (val !== undefined && val !== '' && val !== null ? chip('ok', 'Has a value in the test') : set ? chip('warn', 'Empty in the test') : chip('gap', 'Missing')) : set ? chip('ok', 'Set in Set values') : chip('gap', 'Not mapped');
+      return h('li', { class: 'row' }, h('span', { class: 'mono grow', text: 'Payload.' + f }), st);
+    })),
+    h('p', { class: 'small muted', text: 'Checked against the Set values steps, and against the tester output once you have tested.' }));
+}
+function renderRouteTab() {
+  const key = 'route';
+  const d = draft(key, () => ({ steps: chainToDraft(S.transformers) }));
+  const v = d.data;
+  const inc = S.incoming, out = S.outgoing;
+  const pipeline = h('div', { class: 'pipeline' },
+    h('span', { class: 'node' }, 'Incoming: ', h('b', { text: inc ? inc.name : 'not set' })), h('span', { class: 'arrow', text: '→' }),
+    h('span', { class: 'node t' }, 'Input transformers ', h('b', { text: String((inc && inc.transformers && inc.transformers.length) || 0) })), h('span', { class: 'arrow', text: '→' }),
+    h('span', { class: 'node t' }, 'Route transformers ', h('b', { text: String(v.steps.length) })), h('span', { class: 'arrow', text: '→' }),
+    h('span', { class: 'node' }, 'Outgoing: ', h('b', { text: out ? out.name : 'not set' })));
+  const save = (btn) => {
+    let chain;
+    try { chain = chainFromDraft(v.steps); } catch (e) { formErr[key] = e.message; refresh(); return; }
+    runForm('set_transformers', { transformers: chain }, btn, key, () => { delete drafts[key]; });
+  };
+  const editor = h('div', { class: 'box' },
+    h('div', { class: 'box-head' }, h('h3', { text: 'Transformers' }), h('span', { class: 'small muted', text: v.steps.length + ' step' + (v.steps.length === 1 ? '' : 's') + ', run in order on every record' })),
+    staleNote(key),
+    v.steps.length ? null : h('p', { class: 'empty', text: 'No steps yet. Build them from the mapping (the button on the right), or add a lookup (Merge transformer output) and Set values to build the Payload, which the outgoing sends.' }),
+    chainEditor(key, d, v.steps, 'route'),
+    jsonEditor(key, d, () => v.steps, (x) => { v.steps = x; }),
+    S.problems.length ? h('ul', { class: 'err' }, S.problems.map((p) => h('li', { text: p }))) : null,
+    formBar(key, save));
+  const recSel = h('select', { class: 'inp', 'aria-label': 'Sample record to test', style: 'max-width: 220px', value: String(testerRecord), onchange: (e) => { testerRecord = Number(e.target.value); } },
+    (S.samples.length ? S.samples : [null]).map((_, i) => h('option', { value: String(i), text: S.samples.length ? 'Sample record #' + (i + 1) : 'No sample read yet' })));
+  const testBtn = h('button', { class: 'btn primary', type: 'button', text: 'Test on this record', disabled: !S.samples.length || null, onclick: (e) => {
+    let chain;
+    try { chain = chainFromDraft(v.steps); } catch (err) { formErr[key] = err.message; refresh(); return; }
+    runForm('test_transformers', { transformers: chain, record: testerRecord }, e.currentTarget, null, (s) => { tester = s.toolResult; });
+  } });
+  const testerBox = h('div', { class: 'box' },
+    h('div', { class: 'box-head' }, h('h3', { text: 'Transformer tester' }), tester ? chip(tester.outcome === 'failed' ? 'bad' : tester.outcome === 'ready' ? 'ok' : 'warn', tester.outcome) : null),
+    h('p', { class: 'small muted', text: 'Runs the input transformers, these steps (saved or not) and the outgoing as a dry run on one sample record. Lookups make real reading calls; nothing is sent.' }),
+    h('div', { class: 'row' }, recSel, testBtn),
+    tester ? testerResult(tester) : null);
+  const lastFieldsAfter = tester && tester.outputs && tester.outputs[0] ? fieldPaths(tester.outputs[0]).filter((p) => !/^_response/.test(p.path)) : [];
+  const aside = h('div', { class: 'aside' },
+    h('div', { class: 'box' }, h('h3', { text: 'Map from these fields' }),
+      h('p', { class: 'small muted', text: 'Click a field in a step, then click a path to insert its placeholder.' }),
+      S.samples.length ? h('div', { class: 'fields' }, fieldButtons(fieldPaths(S.samples[Math.min(testerRecord, S.samples.length - 1)]))) : h('p', { class: 'empty', text: 'Read a sample on the Incoming tab first.' }),
+      lastFieldsAfter.length ? details('route-after', 'docs', 'Fields after the tester ran (' + lastFieldsAfter.length + ')', h('div', { class: 'fields', style: 'margin-top: 8px' }, fieldButtons(lastFieldsAfter))) : null),
+    requiredBox(v.steps),
+    planMini());
+  return [h('div', { class: 'page' },
+    h('div', { class: 'page-head' }, h('div', { class: 'crumbs' }, h('span', { text: 'Routes' }), h('span', { class: 'sep', text: '›' }), h('span', { class: 'cur', text: (inc ? inc.name : 'Incoming') + ' to ' + (out ? out.name : 'Outgoing') }))),
+    pipeline,
+    h('div', { class: 'with-aside' }, h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, editor, testerBox), aside))];
+}
+function planMini() {
+  const p = S.plan || null;
+  if (!p) return h('div', { class: 'box' }, h('h3', { text: 'Plan mapping' }), h('p', { class: 'empty', text: 'No plan yet. Build the mapping on the Plan tab.' }));
+  return h('div', { class: 'box' }, h('div', { class: 'box-head' }, h('h3', { text: 'Plan mapping' }), h('button', { class: 'btn small', type: 'button', text: 'Build the route from it', onclick: () => mappingToRoute() })),
+    h('div', { class: 'fields' }, p.mapping.map((m) => h('div', { class: 'small', style: 'padding: 3px 0; border-top: 1px solid var(--line)' },
+      h('span', { class: 'mono', text: m.target }), ' ← ', h('span', { class: 'mono muted', text: m.source || m.transform || '-' }), ' ', m.status !== 'mapped' && STATUS[m.status] ? chip(STATUS[m.status][0], STATUS[m.status][1]) : null))));
+}
+function testerResult(t) {
+  return h('div', { class: 'trace' },
+    t.error ? h('p', { class: 'err', text: t.error.step + ': ' + t.error.message }) : null,
+    t.error && t.error.details && t.error.details.body ? h('pre', { text: 'Answer: ' + pretty(t.error.details.body) }) : null,
+    t.reason ? h('p', { class: 'small muted', text: t.reason }) : null,
+    traceList(t.trace),
+    t.wouldSend ? h('div', null, h('h4', { text: 'Would send' }), h('pre', { text: pretty(t.wouldSend) })) : null);
+}
+function traceList(trace) {
+  return h('div', { class: 'trace' }, (trace || []).map((t) => h('details', { class: 'tstep' },
+    h('summary', null, chip(t.status === 'ok' ? 'ok' : t.status === 'failed' ? 'bad' : 'warn', t.status), h('span', { text: t.step }), h('span', { class: 'muted small', text: t.ms + ' ms' })),
+    t.error ? h('p', { class: 'err', text: t.error }) : null,
+    h('div', { class: 'ba' }, h('div', null, h('p', { class: 'small muted', text: 'Before' }), h('pre', { text: pretty(t.input) })), h('div', null, h('p', { class: 'small muted', text: 'After' }), h('pre', { text: t.output === undefined ? '(nothing)' : pretty(t.output) }))))));
+}
+
+/* =====================================================================
+   Outgoing tab: HTTP Publisher
+   ===================================================================== */
+function outgoingToDraft(o) {
+  o = o || {};
+  const r = o.request || { method: 'PUT', path: '' };
+  return { name: o.name || '', description: o.description || '', label: o.label || '', connector: o.connector || 'target', as: o.as || '',
+    request: { method: r.method || 'PUT', path: r.path || '', _query: rowsOf(r.query), _body: bodyText(r.body === undefined ? '&{Payload}' : r.body) } };
+}
+function outgoingFromDraft(v) {
+  const request = { method: v.request.method, path: String(v.request.path || '').trim(), query: objOf(v.request._query), body: parseBody(v.request._body, 'The request parameters') };
+  return { name: v.name, description: v.description, label: v.label, connector: v.connector, as: v.as || undefined, request };
+}
+function renderOutgoing() {
+  const key = 'outgoing';
+  const lib = conn((S.connectors.target && S.connectors.target.libraryId) || S.route.target);
+  const head = (name) => h('div', { class: 'page-head' }, h('div', { class: 'crumbs' }, h('span', { text: 'Outgoing configurations' }), h('span', { class: 'sep', text: '›' }), h('span', { class: 'cur', text: name || 'New' })));
+  if (!S.outgoing && !drafts[key]) {
+    return [h('div', { class: 'page' }, head(''), h('div', { class: 'box' },
+      h('p', { class: 'empty', text: 'No outgoing configuration yet. It sends each record\'s payload to ' + (lib ? lib.name : 'the target') + '.' }),
+      h('div', { class: 'actions' },
+        lib && lib.setup && lib.setup.outgoing ? h('button', { class: 'btn primary', type: 'button', text: 'Set up from the ' + lib.name + ' template', onclick: (e) => applyTemplate('target', e.currentTarget) }) : null,
+        h('button', { class: 'btn', type: 'button', text: 'Start an empty configuration', onclick: () => { const d = { data: outgoingToDraft({ name: 'Target-PUT', request: { method: 'PUT', path: '/' } }), base: null }; touch(key, d); refresh(); } }))))];
+  }
+  const d = draft(key, () => outgoingToDraft(S.outgoing));
+  const v = d.data;
+  const save = (btn) => {
+    let input;
+    try { input = outgoingFromDraft(v); } catch (e) { formErr[key] = e.message; refresh(); return; }
+    runForm('set_outgoing', input, btn, key, () => { delete drafts[key]; });
+  };
+  const dry = S.lastDryRun;
+  const clean = dry && dry.summary.ready > 0 && dry.summary.failed === 0;
+  const cfg = h('div', { class: 'cfg' },
+    h('div', { class: 'cfg-tabs' }, h('span', { class: 'on', text: 'Edit' })),
+    h('div', { class: 'cfg-body' },
+      staleNote(key),
+      h('div', { class: 'grid2' },
+        field('Name', bindInput(key, d, v, 'name', { id: nid('on'), noPh: true }), null, { req: true }),
+        field('Description', bindInput(key, d, v, 'description', { id: nid('od'), noPh: true }))),
+      h('h3', { class: 'settings', text: 'Settings' }),
+      field('Publisher', h('select', { class: 'inp', disabled: true, 'aria-label': 'Publisher' }, h('option', { text: 'Execute HTTP request (HTTP Publisher)' })), 'Sends the transformed data to an (external) target.', { req: true }),
+      h('div', { class: 'grid2' },
+        field('HTTP API connection', h('div', { class: 'inline-pick' }, connPick(key, d, v), h('button', { class: 'btn small', type: 'button', text: 'Edit', onclick: () => setTab('connections') })), null, { req: true }),
+        field('Request method', bindSelect(key, d, v.request, 'method', [['PUT', 'PUT'], ['POST', 'POST'], ['PATCH', 'PATCH']]))),
+      field('Request URI', bindInput(key, d, v.request, 'path', { mono: true, id: nid('ou'), placeholder: '/product/&{Payload.key}' }), 'Placeholders read from the record after the route, for example &{Payload.key}.', { req: true }),
+      field('Query parameters', kvEditor(key, d, v.request._query, { addText: 'Add a parameter' })),
+      field('Request parameters (body)', bindInput(key, d, v.request, '_body', { multiline: true, code: true, rows: 6, id: nid('ob') }), '&{Payload} sends the payload built on the Route tab. A field that is only in Set values but not sent here never reaches the target.'),
+      h('div', { class: 'grid2' },
+        field('Step label', bindInput(key, d, v, 'label', { id: nid('ol'), noPh: true }), 'Shown in run traces.'),
+        field('Keep the answer under', bindInput(key, d, v, 'as', { mono: true, id: nid('oa'), noPh: true, placeholder: '_response' }))),
+      formBar(key, save)));
+  const runBox = h('div', { class: 'box' },
+    h('div', { class: 'box-head' }, h('h3', { text: 'Try it' }), dry ? summaryChips(dry.summary, true) : chip('', 'No dry run yet')),
+    h('p', { class: 'small muted', text: 'A dry run reads and transforms up to 10 records and shows what would be sent. Sending one ' + noun(1) + ' for real needs your Approve click in the assistant panel.' }),
+    h('div', { class: 'actions' },
+      h('button', { class: 'btn', type: 'button', text: 'Dry run 3 ' + noun(3), disabled: !S.transformers.length && !S.outgoing || null, onclick: (e) => runForm('dry_run', { records: 3 }, e.currentTarget) }),
+      h('button', { class: 'btn primary', type: 'button', text: 'Send 1 ' + noun(1) + ' for real', disabled: !clean || S.pendingApproval || null, title: clean ? 'Shows the Approve button in the assistant panel' : 'Run a dry run without errors first', onclick: (e) => act('/api/request-send', { records: 1 }, e.currentTarget) }),
+      h('button', { class: 'linkbtn', type: 'button', text: 'See the runs', onclick: () => setTab('runs') })),
+    S.pendingApproval ? h('p', { class: 'note info', text: 'Waiting for your approval in the assistant panel.' }) : null);
+  return [h('div', { class: 'page' }, head(v.name),
+    h('div', { class: 'with-aside' }, h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, cfg, runBox), h('div', { class: 'aside' }, requiredBox(S.transformers ? chainToDraft(S.transformers) : []), docsAside(lib))))];
+}
+
+/* =====================================================================
+   Runs tab
+   ===================================================================== */
+function summaryChips(sum, dry) {
+  return h('span', { class: 'row' }, chip('ok', (dry ? sum.ready : sum.sent) + (dry ? ' ready' : ' sent')), sum.failed ? chip('bad', sum.failed + ' failed') : null, sum.skipped ? chip('warn', sum.skipped + ' skipped') : null, sum.filtered ? chip('', sum.filtered + ' filtered') : null);
+}
+function runList(run) {
+  return h('div', { class: 'trace' }, run.results.map((r) => {
+    const cls = r.outcome === 'failed' ? 'bad' : r.outcome === 'skipped' || r.outcome === 'filtered' ? 'warn' : 'ok';
+    return h('details', { class: 'tstep' },
+      h('summary', null, h('span', { class: 'mono', text: String(r.record) }), chip(cls, r.outcome), r.error ? h('span', { class: 'err', text: r.error.step + ': ' + r.error.message }) : r.reason ? h('span', { class: 'muted small', text: r.reason }) : null),
+      r.error && r.error.details && r.error.details.body ? h('pre', { text: 'Answer: ' + pretty(r.error.details.body) }) : null,
+      traceList(r.trace));
+  }));
+}
+function renderRuns() {
+  const d = S.lastDryRun, s = S.lastSend, hp = S.lastHappy;
+  const ready = S.steps.every((x) => x.done);
+  const n = h('input', { class: 'inp', type: 'number', id: 'happy-n', min: '1', max: '1000', value: '25', style: 'max-width: 120px' });
+  const run = h('button', { class: 'btn primary', type: 'button', text: 'Run the happy flow', disabled: !ready || null, onclick: (e) => act('/api/happy', { records: Number(n.value) || 25 }, e.currentTarget) });
+  return [h('div', { class: 'page' },
+    h('div', { class: 'page-head' }, h('div', null, h('h2', { text: 'Runs' }), h('p', { class: 'lede', text: 'Every record with its outcome, and per step the record before and after, like Alumio\'s task logs.' }))),
+    h('div', { class: 'box' },
+      h('div', { class: 'box-head' }, h('h3', { text: 'Dry run (nothing is sent)' }), d ? summaryChips(d.summary, true) : chip('', 'Not run'),
+        h('button', { class: 'btn small', type: 'button', text: 'Dry run 3 ' + noun(3), onclick: (e) => runForm('dry_run', { records: 3 }, e.currentTarget) })),
+      d ? [d.incomingError ? h('p', { class: 'err', text: 'Reading the source failed: ' + d.incomingError.message }) : null, (d.warnings || []).length ? h('p', { class: 'note', text: d.warnings.join(' ') }) : null, runList(d)] : h('p', { class: 'empty', text: 'Each product with the record before and after every step.' })),
+    h('div', { class: 'box' },
+      h('div', { class: 'box-head' }, h('h3', { text: 'First ' + noun(1) + ' sent' }), s ? summaryChips(s.summary, false) : S.pendingApproval ? chip('warn', 'Waiting for your approval') : chip('', 'Not sent')),
+      s ? runList(s) : h('p', { class: 'empty', text: 'After a clean dry run, the assistant (or you, on the Outgoing tab) asks to send one ' + noun(1) + '. The Approve button appears in the assistant panel.' })),
+    h('div', { class: 'box' },
+      h('div', { class: 'box-head' }, h('h3', { text: 'Happy flow' }), hp ? summaryChips(hp.summary, false) : ready ? chip('ok', 'Unlocked') : chip('', 'Locked until the POC steps are done')),
+      h('p', { class: 'small muted', text: 'Runs the proven flow on more ' + noun(2) + ', one after another, and reports each failure with the target system\'s own message. For production, rebuild the downloaded flow in Alumio.' }),
+      h('div', { class: 'row' + (ready ? '' : ' locked') }, h('label', { for: 'happy-n', class: 'small', text: 'Products' }), n, run),
+      hp ? runList(hp) : null))];
+}
+
+/* =====================================================================
+   Library tab
+   ===================================================================== */
+function renderLibrary() {
+  const r = S.route;
+  const cards = L.connectors.map((c) => {
+    const covered = L.entities.filter((e) => c.entities[e.id]);
+    let armed = false;
+    return h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('span', { class: 'name grow', text: c.name }), chip('plain', c.builtin ? (c.demo ? 'Local demo' : c.generic ? 'Generic' : 'Built in') : 'Added by the team')),
+      h('p', { class: 'small muted', text: c.role + ', ' + c.style }),
+      h('div', { class: 'row' }, c.can.map((x) => chip('plain', x === 'source' ? 'Source' : 'Target'))),
+      h('div', { class: 'row' }, covered.length ? covered.map((e) => chip(c.entities[e.id] === 'full' ? 'ok' : 'warn', e.label)) : chip('gap', 'No documentation')),
+      c.source ? h('p', { class: 'small muted' }, docLink(c), c.checked ? ', checked ' + c.checked : '') : null,
+      h('div', { class: 'row' },
+        c.can.includes('source') ? h('button', { class: 'btn small', type: 'button', text: r.source === c.id ? 'Is the source' : 'Use as source', disabled: r.source === c.id || null, onclick: () => runForm('set_route', { source: c.id }) }) : null,
+        c.can.includes('target') ? h('button', { class: 'btn small', type: 'button', text: r.target === c.id ? 'Is the target' : 'Use as target', disabled: r.target === c.id || null, onclick: () => runForm('set_route', { target: c.id }) }) : null,
+        !c.builtin ? h('button', { class: 'btn small danger', type: 'button', text: 'Remove', onclick: (e) => {
+          const b = e.currentTarget;
+          if (!armed) { armed = true; b.textContent = 'Click again to remove'; setTimeout(() => { armed = false; if (b.isConnected) b.textContent = 'Remove'; }, 4000); return; }
+          libraryPost('connector/remove', { id: c.id }, b);
+        } }) : null),
+      details('lib-docs-' + c.id, 'docs', 'Documentation', h('pre', { text: c.docs || 'No documentation added.' })),
+      details('lib-setup-' + c.id, 'docs', 'Setup template', h('dl', { class: 'facts', style: 'margin-top:10px' }, libSetupFacts(c))));
+  });
+  const groups = [['team', 'Team skills'], ['alumio', 'Alumio know-how'], ['project', 'Project lessons'], ['added', 'Added by the team']];
+  const skillList = groups.map(([g, label]) => {
+    const items = L.skills.filter((s) => s.group === g);
+    if (!items.length) return null;
+    return h('div', { class: 'block' }, h('h3', { text: label }), h('div', { class: 'skill-list' }, items.map((s) => {
+      const on = r.skills.includes(s.id);
+      return h('div', { class: 'skill-item' },
+        h('label', { class: 'check', title: 'Apply this skill to the route' }, h('input', { type: 'checkbox', checked: on || null, onchange: () => runForm('set_route', { skills: on ? r.skills.filter((x) => x !== s.id) : r.skills.concat(s.id) }) }), ''),
+        h('div', null, h('strong', { text: s.name }), h('p', { class: 'small muted', text: s.text })),
+        !s.builtin ? h('button', { class: 'btn small', type: 'button', text: 'Remove', onclick: (e) => libraryPost('skill/remove', { id: s.id }, e.currentTarget) }) : h('span'));
+    })));
+  });
+  return [h('div', { class: 'page' },
+    h('div', { class: 'page-head' }, h('div', null, h('h2', { text: 'Connector library' }),
+      h('p', { class: 'lede', text: 'Each built-in connector is a short summary of the vendor\'s official API documentation (how to sign in, how to page, the main calls and the common fields) plus a setup template for the connection, the incoming and the outgoing. The assistant always has all of it, and all the skills, in its background.' }))),
+    h('div', { class: 'lib' }, cards),
+    addConnectorForm(),
+    h('div', { class: 'page-head', style: 'margin-top: 12px' }, h('div', null, h('h2', { text: 'Integration skills' }),
+      h('p', { class: 'lede', text: 'Short pieces of team knowledge. Ticked skills are the rules the assistant applies to this route; the rest stay in its background.' }))),
+    skillList, addSkillForm())];
+}
+function libSetupFacts(c) {
+  const s = c.setup || {};
+  const dd = (text) => h('dd', { class: 'mono', text });
+  return [
+    h('dt', { text: 'Connection' }), dd(s.connectionName || '-'),
+    h('dt', { text: 'Base URI' }), dd(s.baseUrl || '-'),
+    h('dt', { text: 'Sign-in' }), dd((s.authentication && AUTH[s.authentication.type] ? AUTH[s.authentication.type].label : 'none')),
+    c.can.includes('source') ? [h('dt', { text: 'List call' }), dd(s.incoming ? s.incoming.request.method + ' ' + s.incoming.request.path + ' (' + s.incoming.paging.type + ' paging)' : 'Not in the library yet')] : null,
+    c.can.includes('target') ? [h('dt', { text: 'Write call' }), dd(s.outgoing ? s.outgoing.request.method + ' ' + s.outgoing.request.path : 'Not in this engine yet')] : null,
+    s.outgoing && s.outgoing.required.length ? [h('dt', { text: 'Required' }), dd(s.outgoing.required.join(', '))] : null,
+    s.secrets && s.secrets.length ? [h('dt', { text: 'Secrets' }), dd(s.secrets.map((x) => x.name).join(', '))] : null
+  ];
+}
+function libraryPost(what, body, btn) {
+  if (btn) btn.disabled = true;
+  return api('/api/library/' + what, body).then((s) => { L = s.library; render(s, true); return true; }, (e) => { alertIn(e.message); return false; })
+    .finally(() => { if (btn && btn.isConnected) btn.disabled = false; });
+}
+/* The "add" forms keep what was typed in these objects, so a redraw (the assistant changing something) loses nothing. */
+const emptyAddConn = () => ({ name: '', role: 'ERP', style: 'REST (JSON)', src: true, tgt: true, auth: '', paging: '', source: '', docs: '', baseUrl: '', authType: 'none', ents: {} });
+let addConn = emptyAddConn();
+let addSkill = { name: '', text: '' };
+function addConnectorForm() {
+  const f = addConn;
+  const inp = (prop, attrs) => h(attrs && attrs.multiline ? 'textarea' : 'input', { class: 'inp' + (attrs && attrs.code ? ' code' : ''), id: 'add-' + prop, rows: attrs && attrs.rows, maxlength: attrs && attrs.max, placeholder: attrs && attrs.ph, 'data-ph': 'no', value: f[prop], oninput: (e) => { f[prop] = e.target.value; } });
+  const selx = (prop, opts) => h('select', { class: 'inp', id: 'add-' + prop, value: f[prop], onchange: (e) => { f[prop] = e.target.value; } }, opts.map((o) => h('option', { value: Array.isArray(o) ? o[0] : o, text: Array.isArray(o) ? o[1] : o })));
+  const status = h('span', { class: 'small muted', role: 'status' });
+  const btn = h('button', { class: 'btn', type: 'submit', text: 'Add to the library' });
+  return details('lib-add', 'add', 'Add a connector from its documentation', h('form', { class: 'addform', onsubmit: (e) => {
+    e.preventDefault();
+    const can = [f.src && 'source', f.tgt && 'target'].filter(Boolean);
+    if (!f.name.trim() || !f.docs.trim()) { status.textContent = 'Give the system a name and paste its documentation.'; return; }
+    if (!can.length) { status.textContent = 'Tick Source, Target or both.'; return; }
+    libraryPost('connector', { name: f.name, role: f.role, style: f.style, can, auth: f.auth, paging: f.paging, source: f.source, docs: f.docs, entities: Object.keys(f.ents).filter((k) => f.ents[k]), setup: { baseUrl: f.baseUrl, authentication: { type: f.authType } } }, btn)
+      .then((ok) => { if (ok) { addConn = emptyAddConn(); openSet.delete('lib-add'); refresh(); } });
+  } },
+    field('System name', inp('name', { max: 60 }), null, { req: true }),
+    field('Kind of system', selx('role', ['ERP', 'PIM', 'Webshop', 'CRM', 'Warehouse', 'Marketplace', 'Other'])),
+    field('API style', selx('style', ['REST (JSON)', 'OData', 'GraphQL', 'JSON feed', 'SOAP (XML)', 'Files (CSV, XML)'])),
+    h('div', { class: 'field' }, h('span', { class: 'lab', text: 'Can be used as' }), h('div', { class: 'row' },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.src || null, onchange: (e) => { f.src = e.target.checked; } }), 'Source'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.tgt || null, onchange: (e) => { f.tgt = e.target.checked; } }), 'Target'))),
+    field('How it signs in', inp('auth', { max: 120, ph: 'For example: API key in a header' })),
+    field('How it pages', inp('paging', { max: 120, ph: 'For example: page number and page size' })),
+    field('Base URI (optional)', inp('baseUrl', { max: 300, ph: 'https://{host}/api' })),
+    field('Sign-in type for the connection', selx('authType', Object.keys(AUTH).map((k) => [k, AUTH[k].label]))),
+    h('div', { class: 'field wide' }, h('label', { for: 'add-source', text: 'Link to the official documentation (optional)' }), inp('source', { max: 300, ph: 'https://' })),
+    h('div', { class: 'field wide' }, h('span', { class: 'lab', text: 'Documentation covers' }), h('div', { class: 'row' }, L.entities.map((e) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.ents[e.id] || null, onchange: (ev) => { f.ents[e.id] = ev.target.checked; } }), e.label)))),
+    h('div', { class: 'field wide' }, h('label', { for: 'add-docs', class: 'req', text: 'Documentation' }), inp('docs', { multiline: true, code: true, rows: 8, max: 60000 }),
+      h('span', { class: 'hint', text: 'Paste the API description, the field list or a sample response. Do not paste passwords, tokens or API keys: the library is saved in a file next to the project.' })),
+    h('div', { class: 'wide actions' }, btn, status)));
+}
+function addSkillForm() {
+  const f = addSkill;
+  const status = h('span', { class: 'small muted', role: 'status' });
+  const btn = h('button', { class: 'btn', type: 'submit', text: 'Add the skill' });
+  return details('skill-add', 'add', 'Add a skill for the team', h('form', { class: 'addform', onsubmit: (e) => {
+    e.preventDefault();
+    if (!f.name.trim() || !f.text.trim()) { status.textContent = 'Give the skill a name and a text.'; return; }
+    libraryPost('skill', f, btn).then((ok) => { if (ok) { addSkill = { name: '', text: '' }; openSet.delete('skill-add'); refresh(); } });
+  } },
+    h('div', { class: 'field wide' }, h('label', { for: 'skill-name', class: 'req', text: 'Skill name' }), h('input', { class: 'inp', id: 'skill-name', maxlength: 60, 'data-ph': 'no', value: f.name, oninput: (e) => { f.name = e.target.value; } })),
+    h('div', { class: 'field wide' }, h('label', { for: 'skill-text', class: 'req', text: 'What the assistant should know or do' }),
+      h('textarea', { class: 'inp', id: 'skill-text', rows: 4, maxlength: 1500, 'data-ph': 'no', value: f.text, oninput: (e) => { f.text = e.target.value; } }),
+      h('span', { class: 'hint', text: 'Write it as a rule or a lesson learned, for example how your team handles returns or which system owns prices.' })),
+    h('div', { class: 'wide actions' }, btn, status)));
+}
+
+/* =====================================================================
+   Render loop
+   ===================================================================== */
+/* =====================================================================
+   Integrate tab: the guided steps after the mapping is confirmed
+   ===================================================================== */
+let lastBuild = null;       // result of the last "build the route from the mapping"
+const okTest = (t) => Boolean(t && ((t.status >= 200 && t.status < 300) || t.signedIn));
+const braces = (s) => uniq(String(s || '').match(/(?<!&)\{[A-Za-z][\w.-]*\}/g) || []).map((x) => x.slice(1, -1));
+const KIND_OF = { basic: 'basic', oauthClientCredentials: 'oauth', oauthPassword: 'oauthPassword', oauthRefreshToken: 'oauthRefresh' };
+const KIND_FIELDS = {
+  token: [['token', 'Token or API key']], basic: [['username', 'User name'], ['password', 'Password']],
+  oauth: [['clientId', 'Client id'], ['clientSecret', 'Client secret']],
+  oauthPassword: [['clientId', 'Client id'], ['clientSecret', 'Client secret'], ['username', 'User name'], ['password', 'Password']],
+  oauthRefresh: [['clientId', 'Client id'], ['clientSecret', 'Client secret'], ['refreshToken', 'Refresh token']]
+};
+const KIND_LABEL = [['token', 'A token or API key'], ['basic', 'A user name and password'], ['oauth', 'OAuth client id and secret'], ['oauthPassword', 'OAuth client plus user name and password'], ['oauthRefresh', 'OAuth client plus refresh token']];
+function testPathOf(t) {
+  if (!t) return '/';
+  const q = Object.entries(t.query || {}).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&');
+  return (t.path || '/') + (q ? '?' + q : '');
+}
+/** The Connect popup: base URI, credentials, then NEO finds how the sign-in works. */
+function openConnect(role, opts) {
+  opts = opts || {};
+  let connected = false, done = null;
+  const finished = new Promise((r) => { done = r; });
+  const lib = conn(S.route[role]) || {};
+  const setup = lib.setup || {};
+  const saved = S.connectors[role] && S.connectors[role].libraryId === lib.id ? S.connectors[role] : null;
+  const doc = setup.authentication || { type: 'none' };
+  const f = { baseUrl: (saved && saved.baseUrl) || setup.baseUrl || 'https://', kind: KIND_OF[doc.type] || 'token', values: {}, fills: {}, tokenUrl: doc.tokenUrl || '', path: testPathOf(setup.test) };
+  const call = role === 'source' ? setup.incoming : setup.outgoing;
+  const dlg = h('dialog', { class: 'connect', 'aria-labelledby': 'connect-title' });
+  const result = h('div', { role: 'status', 'aria-live': 'polite' });
+  const draw = () => {
+    const oauth = f.kind !== 'token' && f.kind !== 'basic';
+    const lookupPaths = role === 'source' && S.plan && S.plan.lookups ? S.plan.lookups.map((l) => l.path) : [];
+    const others = uniq(braces(f.path).concat(braces(call && call.request.path), ...lookupPaths.map(braces), oauth ? braces(f.tokenUrl.replace('{baseUrl}', '')) : [])).filter((k) => !braces(f.baseUrl).includes(k));
+    const txt = (obj, prop, attrs) => h('input', { class: 'inp' + (attrs.mono ? ' mono' : ''), id: attrs.id, type: attrs.secret ? 'password' : 'text', autocomplete: attrs.secret ? 'new-password' : 'off', spellcheck: 'false', placeholder: attrs.ph || null, value: obj[prop] || '', oninput: (e) => { obj[prop] = e.target.value; if (attrs.redraw) redrawSoon(); } });
+    const go = h('button', { class: 'btn primary', type: 'submit', text: 'Connect and check' });
+    const form = h('form', { method: 'dialog', onsubmit: (e) => {
+      e.preventDefault();
+      go.disabled = true; go.textContent = 'Checking the sign-in...';
+      result.replaceChildren();
+      api('/api/connect', { role, libraryId: lib.id, baseUrl: f.baseUrl, kind: f.kind, values: f.values, fills: f.fills, tokenUrl: oauth ? f.tokenUrl : undefined, test: { path: f.path } }).then((s) => {
+        const c = s.connect; delete s.connect;
+        render(s, true);
+        result.replaceChildren(
+          h('p', { class: 'note ' + (c.ok ? 'info' : 'err'), text: c.ok ? 'Connected. This works: ' + c.method + '.' + (c.warning ? ' ' + c.warning : '') : c.message }),
+          h('ul', { class: 'attempts' }, c.attempts.map((a) => h('li', null, h('span', { text: a.label }), h('span', { class: 'mono', text: a.status ? String(a.status) : 'no answer' })))));
+        if (c.ok) { connected = true; f.values = {}; go.replaceWith(h('button', { class: 'btn primary', type: 'button', text: opts.auto ? 'Continue' : 'Done', onclick: () => dlg.close() })); if (opts.auto) setTimeout(() => { if (dlg.open) dlg.close(); }, 900); }
+        else { go.disabled = false; go.textContent = 'Try again'; }
+      }, (err) => { result.replaceChildren(h('p', { class: 'note err', text: err.message })); go.disabled = false; go.textContent = 'Connect and check'; });
+    } },
+      h('div', null, h('h3', { id: 'connect-title', text: 'Connect ' + (lib.name || role) }), h('p', { class: 'small muted', text: (role === 'source' ? 'Source' : 'Target') + '. ' + (lib.auth || '') })),
+      opts.reason ? h('p', { class: 'note info', text: opts.reason }) : null,
+      field('1. Base URI', txt(f, 'baseUrl', { id: 'cx-base', mono: true, redraw: true }), braces(f.baseUrl).length ? 'Replace ' + braces(f.baseUrl).map((k) => '{' + k + '}').join(', ') + ' with your own values.' : 'The root of the API.', { req: true }),
+      others.map((k, i) => field(k, txt(f.fills, k, { id: 'cx-fill-' + i, mono: true }), 'Used in the calls as {' + k + '}.', { req: true })),
+      field('2. What do you have?', h('select', { class: 'inp', id: 'cx-kind', value: f.kind, onchange: (e) => { f.kind = e.target.value; draw(); } }, KIND_LABEL.map((o) => h('option', { value: o[0], text: o[1] })))),
+      KIND_FIELDS[f.kind].map(([prop, label]) => field(label, txt(f.values, prop, { id: 'cx-' + prop, secret: prop !== 'username' && prop !== 'clientId', mono: true }), null, { req: true })),
+      oauth ? field('Token URL', txt(f, 'tokenUrl', { id: 'cx-tokenurl', mono: true, redraw: true }), '{baseUrl} is replaced by the base URI.', { req: true }) : null,
+      h('details', { class: 'docs' }, h('summary', { text: 'Check path: ' + f.path }), h('div', { style: 'margin-top: 8px' }, field('A reading call that needs the sign-in', txt(f, 'path', { id: 'cx-path', mono: true })))),
+      h('p', { class: 'small muted', text: f.kind === 'token' ? 'NEO tries the token the documented way first, then as a query parameter, then in the usual headers, until one works. The token stays in this server\'s memory only.' : 'NEO checks the sign-in with one reading call. The values stay in this server\'s memory only.' }),
+      result,
+      h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', text: 'Close', onclick: () => dlg.close() }), go));
+    dlg.replaceChildren(form);
+  };
+  let timer = null;
+  const redrawSoon = () => { clearTimeout(timer); timer = setTimeout(() => { const a = document.activeElement, id = a && a.id, pos = a && a.selectionStart; draw(); const n = id && document.getElementById(id); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }, 500); };
+  dlg.addEventListener('close', () => { clearTimeout(timer); dlg.remove(); refresh(); done(connected); });
+  draw();
+  document.body.append(dlg);
+  dlg.showModal();
+  return finished;
+}
+function skipFix(expr, btn) {
+  const chain = clone(S.transformers);
+  const at = chain.findIndex((s) => s.type === 'setValues');
+  chain.splice(at < 0 ? chain.length : at, 0, { type: 'filter', label: 'Skip records without ' + expr + ' (from the mapping)', condition: expr, onFalse: 'skip', message: 'No value for ' + expr });
+  runForm('set_transformers', { transformers: chain }, btn, null, () => { delete drafts.route; }).then((s) => { if (s) runForm('dry_run', { records: 3 }); });
+}
+function renderIntegrate() {
+  const confirmed = Boolean(S.planConfirmed && S.plan && sameRoute(S.plan.route));
+  if (!confirmed) {
+    return [h('div', { class: 'page' }, h('div', { class: 'page-head' }, h('div', null, h('h2', { text: 'Integrate' }),
+      h('p', { class: 'lede', text: 'This tab opens when the mapping is confirmed. Review the result on the Plan tab and click Confirm the mapping.' }))),
+      h('div', { class: 'box' }, h('div', { class: 'row' }, chip('', 'Locked until the mapping is confirmed'), h('button', { class: 'btn primary', type: 'button', text: 'Go to the Plan tab', onclick: () => setTab('plan') }))))];
+  }
+  const d = S.lastDryRun, dryOk = Boolean(d && d.summary.ready > 0 && d.summary.failed === 0);
+  const done = [okTest(S.tests.source), okTest(S.tests.target), S.samples.length > 0, S.transformers.length > 0 && Boolean(S.outgoing), dryOk, Boolean(S.lastSend && S.lastSend.summary.sent > 0 && S.lastSend.summary.failed === 0)];
+  const now = done.indexOf(false);
+  const li = (i, title, status, ...body) => h('li', { class: done[i] ? 'done' : i === now ? 'now' : 'later' }, h('div', { class: 'head' }, h('h3', { text: title }), status), ...body);
+  const connStep = (i, role) => {
+    const lib = conn(S.route[role]) || {}, t = S.tests[role], c = S.connectors[role];
+    return li(i, 'Connect ' + (lib.name || role), done[i] ? chip('ok', 'Connected') : t && !okTest(t) ? chip('bad', 'Not connected') : chip('', 'Not connected'),
+      h('p', { class: 'small muted', text: done[i] ? c.baseUrl + '  ·  ' + (t.via || c.auth.type) : 'Enter the base URI and the token. NEO finds out how the sign-in works: as a query parameter, in a header, or another way.' }),
+      t && t.error && !done[i] ? h('p', { class: 'err', text: t.error }) : null,
+      h('div', { class: 'row' }, h('button', { class: 'btn' + (done[i] ? '' : ' primary'), type: 'button', text: done[i] ? 'Connect again' : 'Connect', onclick: () => openConnect(role) })));
+  };
+  const failed = d ? d.results.filter((x) => x.outcome === 'failed') : [];
+  const exprs = uniq(failed.map((x) => (/Placeholder &\{(.+)\} found nothing/.exec((x.error && x.error.message) || '') || [])[1]).filter(Boolean));
+  const p = S.pendingApproval;
+  return [h('div', { class: 'page' },
+    h('div', { class: 'page-head' }, h('div', null, h('h2', { text: 'Integrate' }),
+      h('p', { class: 'lede', text: 'Six steps from the confirmed mapping to one record in the target. Each step unlocks the next; the other tabs show the details.' })),
+      h('div', { class: 'row' }, chip(now < 0 ? 'ok' : 'warn', now < 0 ? 'All steps done' : 'Step ' + (now + 1) + ' of 6'),
+        h('button', { class: 'btn primary', type: 'button', disabled: creating || null, text: creating ? 'Creating...' : 'Do it all in one click', title: 'Signs in where needed, builds the route, tests and sends one ' + noun(1), onclick: () => createOne() }))),
+    createCard(),
+    h('ol', { class: 'guide' },
+      connStep(0, 'source'), connStep(1, 'target'),
+      li(2, 'Read a sample from the source', S.samples.length ? chip('ok', S.samples.length + ' records read') : chip('', 'Not read'),
+        h('p', { class: 'small muted', text: S.incoming ? (S.incoming.request.method + ' ' + S.incoming.request.path) : 'The list call comes from the library when the source is connected.' }),
+        S.problems.filter((x) => /incoming/.test(x)).map((x) => h('p', { class: 'err', text: x })),
+        h('div', { class: 'row' }, h('button', { class: 'btn' + (now === 2 ? ' primary' : ''), type: 'button', text: 'Read sample', disabled: !done[0] || !S.incoming || null, onclick: (e) => runForm('fetch_sample', { count: 5 }, e.currentTarget) }),
+          h('button', { class: 'linkbtn', type: 'button', text: 'Edit the list call', onclick: () => setTab('incoming') }))),
+      li(3, 'Build the route from the mapping', done[3] ? chip('ok', S.transformers.length + ' steps') : chip('', 'Not built'),
+        h('p', { class: 'small muted', text: 'Creates the lookups and one Set values step with every mapped field, and sends the payload with the target\'s write call.' }),
+        lastBuild && lastBuild.notAutomatic.length ? h('p', { class: 'note', text: 'Check by hand on the Route tab: ' + lastBuild.notAutomatic.join('; ') + '.' }) : null,
+        S.mappingCheck && S.mappingCheck.missing.length ? h('div', { class: 'note' }, 'The record read from the source has no ' + S.mappingCheck.missing.map((x) => x.source).join(', ') + '. ',
+          h('button', { class: 'linkbtn', type: 'button', text: 'Map again from the record read', onclick: (e) => runForm('auto_map', { from: 'read', keepEdits: true, keepConfirmed: true }, e.currentTarget) })) : null,
+        !S.outgoing && done[1] ? h('p', { class: 'err', text: 'The library has no write call for this target. Set it on the Outgoing tab.' }) : null,
+        h('div', { class: 'row' }, h('button', { class: 'btn' + (now === 3 ? ' primary' : ''), type: 'button', text: done[3] ? 'Build again' : 'Build the route', disabled: !done[2] || null, onclick: (e) => runForm('build_route_from_plan', {}, e.currentTarget, null, (s) => { lastBuild = s.toolResult; delete drafts.route; }) }),
+          h('button', { class: 'linkbtn', type: 'button', text: 'Open the route', onclick: () => setTab('route') }))),
+      li(4, 'Test without sending', d ? summaryChips(d.summary, true) : chip('', 'Not run'),
+        h('p', { class: 'small muted', text: 'A dry run reads 3 records, runs every step and shows what would be sent.' }),
+        d && d.incomingError ? h('p', { class: 'err', text: 'Reading the source failed: ' + d.incomingError.message }) : null,
+        failed.slice(0, 3).map((x) => h('p', { class: 'err', text: x.record + ': ' + x.error.message })),
+        S.problems.length ? h('ul', { class: 'err' }, S.problems.map((x) => h('li', { text: x }))) : null,
+        h('div', { class: 'row' }, h('button', { class: 'btn' + (now === 4 ? ' primary' : ''), type: 'button', text: 'Dry run 3 records', disabled: !done[3] || null, onclick: (e) => runForm('dry_run', { records: 3 }, e.currentTarget) }),
+          exprs.map((x) => h('button', { class: 'btn', type: 'button', text: 'Skip records without ' + x, onclick: (e) => skipFix(x, e.currentTarget) })),
+          h('button', { class: 'linkbtn', type: 'button', text: 'See every step', onclick: () => setTab('runs') }))),
+      li(5, 'Send one record for real', done[5] ? chip('ok', '1 sent') : p ? chip('warn', 'Waiting for your approval') : S.lastSend ? chip('bad', 'Failed') : chip('', 'Not sent'),
+        h('p', { class: 'small muted', text: 'Writes one record to ' + ((conn(S.route.target) || {}).name || 'the target') + '. Use a test environment.' }),
+        S.lastSend && !done[5] ? S.lastSend.results.filter((x) => x.error).slice(0, 1).map((x) => h('p', { class: 'err', text: x.error.message + ' ' + JSON.stringify((x.error.details && x.error.details.body) || '') })) : null,
+        p ? h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'button', text: 'Approve and send', onclick: (e) => act('/api/approve', { approve: true }, e.currentTarget) }), h('button', { class: 'btn', type: 'button', text: 'Decline', onclick: (e) => act('/api/approve', { approve: false }, e.currentTarget) }))
+          : h('div', { class: 'row' }, h('button', { class: 'btn' + (now === 5 ? ' primary' : ''), type: 'button', text: done[5] ? 'Send one more' : 'Send 1 record', disabled: !dryOk || null, onclick: (e) => act('/api/request-send', { records: 1 }, e.currentTarget) })))),
+    now < 0 ? h('p', { class: 'note info' }, 'The integration works end to end. Run more records on the ', h('button', { class: 'linkbtn', type: 'button', text: 'Runs tab', onclick: () => setTab('runs') }), ' or download the flow.') : null)];
+}
+
+const RENDER = { plan: renderPlan, integrate: renderIntegrate,connections: renderConnections, incoming: renderIncoming, route: renderRouteTab, outgoing: renderOutgoing, runs: renderRuns, library: renderLibrary };
+function focusInPanel() {
+  const a = document.activeElement;
+  return a && $('panel').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
+}
+function renderPanel(force) {
+  if (!S || !L) return;
+  const { chat, busy: _b, ...rest } = S;
+  const sig = JSON.stringify([tab, rest, uiVer, L.version, busy]);
+  if (!force && sig === lastSig) return;
+  if (!force && focusInPanel()) return;
+  lastSig = sig;
+  const panel = $('panel'), top = panel.scrollTop;
+  idSeq = 0;
+  try { panel.replaceChildren(...RENDER[tab]()); }
+  catch (e) { panel.replaceChildren(h('div', { class: 'page' }, h('p', { class: 'note err', text: 'This tab could not be drawn: ' + e.message }))); console.error(e); }
+  panel.scrollTop = top;
+}
+function render(s, force) {
+  // Keep only the project state: a tool's result or the library would make the next poll redraw the tab for nothing.
+  if (s) { const { toolResult: _r, toolError: _e, library: _l, ...rest } = s; S = rest; }
+  if (!S) return;
+  if (L && S.libraryVersion && S.libraryVersion !== L.version) loadLibrary();
+  renderHeader(); renderChat(); renderTabs(); renderPanel(force);
+}
+async function loadLibrary() {
+  try { L = await api('/api/library'); render(null, true); } catch (e) { alertIn('The connector library could not be loaded: ' + e.message); }
+}
+
+/* ---------- wiring ---------- */
+$('composer').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = $('msg').value.trim();
+  if (!v || busy) return;
+  $('msg').value = '';
+  say(v);
+});
+$('msg').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('composer').requestSubmit(); } });
+let armed = false;
+$('reset').addEventListener('click', (e) => {
+  const b = e.currentTarget;
+  if (!armed) { armed = true; b.textContent = 'Click again to clear the POC'; setTimeout(() => { armed = false; b.textContent = 'Start over'; }, 4000); return; }
+  armed = false; b.textContent = 'Start over';
+  Object.keys(drafts).forEach((k) => delete drafts[k]); Object.keys(jsonText).forEach((k) => delete jsonText[k]); tester = null;
+  act('/api/reset', {}, b);
+});
+document.addEventListener('focusin', (e) => {
+  const t = e.target;
+  if (t && $('panel').contains(t) && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text')) && t.dataset.ph !== 'no') lastField = t;
+});
+window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && armedSource) { armedSource = null; refresh(); } });
+
+/* ---------- browser assistant mode ----------
+ * Claude in Chrome (or any agent driving this page) uses these from the page's JavaScript:
+ *   await window.poc.help()                 the working order, the route, the docs of both systems, the skills on, the tools
+ *   await window.poc.docs(system?)          the documentation of one system, or of every connector plus every skill
+ *   await window.poc.state()                where the POC stands
+ *   await window.poc.tool(name, input)      run a tool; returns its result and refreshes the page
+ *   await window.poc.note(text)             show a short message in the activity log
+ *   window.poc.open(tab)                    show a tab: plan, connections, incoming, route, outgoing, runs, library
+ * Secrets and the real send are not available here: the developer uses the boxes and buttons.
+ */
+window.poc = {
+  help: () => api('/api/brief'),
+  docs: async (system) => (await api('/api/docs' + (system ? '?system=' + encodeURIComponent(system) : ''))).text,
+  state: () => api('/api/state'),
+  tool: async (name, input) => { const s = await api('/api/tool', { name, input: input || {} }); render(s, true); return s.toolResult; },
+  note: async (text) => { render(await api('/api/note', { text: String(text) })); return 'shown'; },
+  open: (t) => { setTab(t); return tab; }
+};
+
+function typing() {
+  const a = document.activeElement;
+  return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && (a.value || '').length > 0 && !$('panel').contains(a);
+}
+setInterval(() => {
+  if (!S || typing()) return;
+  if (S.mode !== 'browser' && !busy) return;
+  api('/api/state').then((s) => { if (!typing()) render(s); }, () => {});
+}, 3000);
+
+const fromHash = location.hash.slice(1);
+if (TAB_LIST.some((x) => x[0] === fromHash)) tab = fromHash;
+Promise.all([api('/api/state'), api('/api/library')]).then(([s, l]) => { L = l; render(s, true); },
+  (e) => { document.body.prepend(h('p', { class: 'note err', text: 'Cannot reach the POC server: ' + e.message })); });
+})();
+</script>
+</body>
+</html>

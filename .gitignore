@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+*.log
+
+# Local runtime state written by the POC server and CLI
+poc-project.json
+run.json

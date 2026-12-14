@@ -1,0 +1,11 @@
+{
+  "name": "integration-engine",
+  "version": "0.1.0",
+  "description": "Small integration engine: HTTP connectors and transformer blocks for happy-path test runs.",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "bin": { "ie": "src/cli.js" },
+  "scripts": { "test": "node --test test/engine.test.js test/poc.test.js test/library.test.js test/connect.test.js test/automap.test.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "jmespath": "0.16.0" }
+}

@@ -1,0 +1,79 @@
+{
+  "name": "PIM sales items to webshop products",
+  "connectors": {
+    "pim": {
+      "baseUrl": "http://127.0.0.1:4010/pim",
+      "auth": { "type": "apiKeyHeader", "header": "apikey", "value": "env:PIM_API_KEY" },
+      "minIntervalMs": 0
+    },
+    "shop": {
+      "baseUrl": "http://127.0.0.1:4010/shop",
+      "auth": {
+        "type": "oauthClientCredentials",
+        "tokenUrl": "http://127.0.0.1:4010/oauth/token",
+        "clientId": "env:SHOP_CLIENT_ID",
+        "clientSecret": "env:SHOP_CLIENT_SECRET"
+      },
+      "retries": 3
+    }
+  },
+  "incoming": {
+    "connector": "pim",
+    "request": { "method": "GET", "path": "/feed/items/2", "query": { "filter": "ItemSetCode=NDK" } },
+    "paging": { "type": "cursor", "param": "cursor", "cursorPath": "meta.cursor", "hasMorePath": "meta.hasNext" },
+    "itemsPath": "Items",
+    "maxPages": 20
+  },
+  "transformers": [
+    {
+      "label": "Look up the product of this item",
+      "type": "mergeLookup",
+      "connector": "pim",
+      "request": {
+        "method": "GET",
+        "path": "/feed/products/1",
+        "query": { "filter": "Code=&{ProductCode.Value},ManufacturerCode=&{ProductManufacturerCode.Value}" }
+      },
+      "as": "product"
+    },
+    {
+      "label": "Skip items without a product",
+      "type": "filter",
+      "condition": "product.Products[0]",
+      "onFalse": "skip",
+      "message": "No product found for this item"
+    },
+    {
+      "label": "Build the webshop payload",
+      "type": "setValues",
+      "values": {
+        "Payload.key": "&{Code.Value}",
+        "Payload.code": "&{Code.Value}",
+        "Payload.name": "&{product.Products[0].ShortDescription.Value.\"en-GB\"}",
+        "Payload.uom": "&{OrderUnitCode.Value || ''}",
+        "Payload.brand": "&{product.Products[0].Brand.Value}",
+        "Payload.ean": "&{GTIN.Value}",
+        "Payload.catalogs": ["&{ItemSetCode.Value}"],
+        "Payload.active": true
+      }
+    },
+    {
+      "label": "Translations, leaving out empty languages",
+      "type": "script",
+      "source": "&{product.Products[0].ShortDescription.Value}",
+      "code": "var out = [];\nfor (var lang in data) { if (data[lang]) out.push({ lang: lang.slice(0, 2), value: data[lang] }); }\nreturn out;",
+      "destination": "Payload.translations"
+    },
+    {
+      "label": "Drop an empty unit so the shop names the missing field",
+      "type": "script",
+      "code": "if (!data.Payload.uom) delete data.Payload.uom;\nreturn data;"
+    },
+    {
+      "label": "Send to the webshop",
+      "type": "send",
+      "connector": "shop",
+      "request": { "method": "PUT", "path": "/product/&{Payload.key}", "body": "&{Payload}" }
+    }
+  ]
+}
